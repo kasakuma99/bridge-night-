@@ -42,7 +42,7 @@
 
 :root {
   color-scheme: dark;
-  --k-page: #000;
+  --k-page: color-mix(in srgb, var(--k-olive) 45%, #000); /* page behind the window: a darker shade of the theme */
   --k-olive: #4c5844;       /* main window */
   --k-olive-dark: #3e4637;  /* inset panels, lists, inputs */
   --k-olive-light: #5a6a50; /* hover, dotted lines */

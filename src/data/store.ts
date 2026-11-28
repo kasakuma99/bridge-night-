@@ -4,7 +4,7 @@ import type { RawScore } from "../lib/arcade";
 import type { AppData, LiveFeed, LiveGame, Match, Player, Settings, Side } from "../lib/types";
 import { DEFAULT_SETTINGS } from "../lib/types";
 import { uid } from "../lib/util";
-import { emptyData } from "./sample";
+import { emptyData, sampleData } from "./sample";
 
 export interface StoreState {
   status: "loading" | "ready" | "error";
@@ -37,8 +37,12 @@ export interface DataStore {
   deleteMatch(matchId: string): Promise<void>;
   exportBackup(): string;
   restoreBackup(json: string): Promise<void>;
-  resetSample(): Promise<void>;
+  /** Local dev only: back to the six sample players, with no games or with ~33 fake games. */
+  resetSample(withGames?: boolean): Promise<void>;
 }
+
+/** Set while the sample live game should run (local dev only). */
+export const SAMPLE_LIVE_KEY = "bn-sample-live";
 
 export class StoreError extends Error {}
 
@@ -205,8 +209,15 @@ export class LocalStore implements DataStore {
       live: null,
     }));
   }
-  async resetSample() {
-    this.update(() => emptyData());
+  async resetSample(withGames = false) {
+    // With games, a fake live game keeps running too (src/dev/sampleGame.tsx, local dev only).
+    try {
+      if (withGames) localStorage.setItem(SAMPLE_LIVE_KEY, "1");
+      else localStorage.removeItem(SAMPLE_LIVE_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    this.update(() => ({ ...(withGames ? sampleData() : emptyData()), feed: null }));
   }
 }
 

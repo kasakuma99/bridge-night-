@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { SAMPLE_MODE, useAuth, useData, type Role } from "../data/context";
 import { FEATURES } from "../lib/features";
 import { showFeed } from "../lib/live";
-import { Skeleton } from "./ui";
+import { Skeleton, useConfirm, useToast } from "./ui";
 import { Globe } from "./Globe";
 import { PendingResults } from "./HelperAdmin";
 import { AccountMenu } from "./qol/AccountMenu";
@@ -21,6 +21,11 @@ import { PALETTES, getPalette, setPalette, type PaletteId } from "../lib/palette
 const LiveBridge =
   import.meta.env.DEV && SAMPLE_MODE && import.meta.env.VITE_LIVE
     ? lazy(() => import("../dev/LiveTools").then((m) => ({ default: m.LiveBridge })))
+    : null;
+// npm run dev:sample only: keeps the sample live game running after "Load sample games".
+const SampleGame =
+  import.meta.env.DEV && SAMPLE_MODE && !import.meta.env.VITE_LIVE
+    ? lazy(() => import("../dev/sampleGame").then((m) => ({ default: m.SampleGame })))
     : null;
 
 function PendingNote() {
@@ -135,7 +140,9 @@ function PalettePicker() {
  * account menu, section tabs, the page, an etched line, the footer. The XP taskbar is fixed at the bottom.
  */
 export function Layout() {
-  const { data, status, error, now } = useData();
+  const { data, status, error, now, store } = useData();
+  const confirm = useConfirm();
+  const toast = useToast();
   const { role, setRole, isMember } = useAuth();
   const closed = FEATURES.privateSite && !isMember;
   const loc = useLocation();
@@ -158,6 +165,11 @@ export function Layout() {
       {LiveBridge && !closed && (
         <Suspense fallback={null}>
           <LiveBridge />
+        </Suspense>
+      )}
+      {SampleGame && !closed && (
+        <Suspense fallback={null}>
+          <SampleGame />
         </Suspense>
       )}
       <a className="btn pri skip" href="#main">
@@ -208,6 +220,25 @@ export function Layout() {
                     <option value="visitor">View as visitor</option>
                   </select>
                 </label>
+                {role === "admin" && (
+                  <button
+                    className="btn sm pri"
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: "Load sample data?",
+                        text: "Fills the site with made-up data: about 30 past games and stats, teams ready on the Teams page and a live game running. Your local games are replaced.",
+                        yes: "Load",
+                        danger: false,
+                      });
+                      if (!ok) return;
+                      await store.resetSample(true);
+                      toast("Sample data loaded");
+                    }}
+                  >
+                    Load sample data
+                  </button>
+                )}
               </p>
             )}
             <OfflineBanner />

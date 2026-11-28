@@ -2,6 +2,7 @@ import type { AppData, Match, Player, Side, TeamSize } from "../lib/types";
 import { DEFAULT_SETTINGS } from "../lib/types";
 import { FALLBACK_CHAMPIONS, CHALLENGES, SAMPLE_ITEM_NAMES } from "../lib/champions";
 import { DAY, HOUR, seeded, shuffle } from "../lib/util";
+import { makeTeams } from "../lib/teams";
 
 /** Dummy names for local work. Later, the players are the people who signed in with Discord. */
 export const ROSTER = ["Tosh", "Samu", "Lenny", "Artur", "Philip", "Nick"];
@@ -89,5 +90,7 @@ export function sampleData(now = Date.now()): AppData {
       m.stats[p] = { ...m.stats[p], level: 14 + ((i + k) % 5), spells: [4, [32, 7, 21, 3][(i + k) % 4]], augments: [0, 1, 2, 3].map((x) => augs[(i + k * 3 + x) % augs.length]) };
     });
   });
-  return { players, matches, live: null, settings: { ...DEFAULT_SETTINGS } };
+  // Teams already made for the next game (the Teams page shows them; the sample live game plays them).
+  const live = makeTeams({ selected: ids, size: 3, style: "random", ratingOf: () => 1000, sitPriority: {}, rng: r, now });
+  return { players, matches, live, settings: { ...DEFAULT_SETTINGS } };
 }
