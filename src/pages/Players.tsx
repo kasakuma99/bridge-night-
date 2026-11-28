@@ -153,8 +153,24 @@ export default function Players() {
           {SAMPLE_MODE && isAdmin && (
             <section className="panel">
               <h3>Local data</h3>
-              <p className="sub">Local development only. Removes all local games and brings back the six sample players.</p>
+              <p className="sub">
+                Local development only. Reset removes all local games and brings back the six sample players. Load sample
+                games fills the site with made-up data: about 30 past games for Past games, Stats and Rivals, teams ready on
+                the Teams page, and a live game running on the Live page.
+              </p>
               <div className="addf">
+                <button
+                  className="btn pri"
+                  type="button"
+                  onClick={async () => {
+                    if (await confirm({ title: "Load sample games?", text: "Your local games and changes are replaced by made-up sample games.", yes: "Load" })) {
+                      await store.resetSample(true);
+                      toast("Sample games loaded");
+                    }
+                  }}
+                >
+                  Load sample games
+                </button>
                 <button
                   className="btn ghost"
                   type="button"

@@ -19,15 +19,16 @@ const OFF = all(false);
 const ON = all(true);
 
 describe("feature flags", () => {
-  it("everything extra is off, except Rivals, player pages and the private site (and solo games while testing)", () => {
-    const { soloGames, rivals, privateSite, playerPages, ...extras } = FEATURES;
+  it("everything extra is off, except Rivals, the Arcade, player pages and the private site (and solo games while testing)", () => {
+    const { soloGames, rivals, privateSite, arcade, playerPages, ...extras } = FEATURES;
     expect(playerPages).toBe(true);
     expect(privateSite).toBe(true);
     expect(soloGames).toBe(true);
     expect(rivals).toBe(true);
+    expect(arcade).toBe(true);
     expect(Object.values(extras).every((v) => v === false)).toBe(true);
     expect(Object.keys(FEATURES).sort()).toEqual(
-      ["bounties", "builds", "challenges", "classicTeams", "dodges", "playerPages", "privateSite", "ratings", "rerollLimit", "rivals", "soloGames", "teamModes"],
+      ["arcade", "bounties", "builds", "challenges", "classicTeams", "dodges", "playerPages", "privateSite", "ratings", "rerollLimit", "rivals", "soloGames", "teamModes"],
     );
   });
 

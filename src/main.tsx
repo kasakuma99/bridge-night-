@@ -1,18 +1,14 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import "@fontsource/outfit/500.css";
-import "@fontsource/outfit/600.css";
-import "@fontsource/outfit/700.css";
-import "@fontsource/plus-jakarta-sans/400.css";
-import "@fontsource/plus-jakarta-sans/500.css";
-import "@fontsource/plus-jakarta-sans/600.css";
-import "@fontsource/plus-jakarta-sans/700.css";
+// Headings: VT323 (the UI kit). Text is Tahoma / Verdana from the system.
+import "@fontsource/vt323/400.css";
 import "./index.css";
 import { AuthProvider, DataProvider, DDragonProvider, PrefsProvider } from "./data/context";
 import { ConfirmProvider, ToastProvider } from "./components/ui";
 import { Layout } from "./components/Layout";
 import { FEATURES } from "./lib/features";
+import { applyPalette, getPalette } from "./lib/palette";
 import Teams from "./pages/Teams";
 import TeamsClassic from "./pages/TeamsClassic";
 import Live from "./pages/Live";
@@ -25,6 +21,12 @@ import Builds from "./pages/Builds";
 import Players from "./pages/Players";
 import Helper from "./pages/Helper";
 import NotFound from "./pages/NotFound";
+
+// The Arcade loads only when someone opens it, so the rest of the site stays small.
+const Arcade = lazy(() => import("./pages/Arcade"));
+
+// Apply the saved colour theme before the first paint.
+applyPalette(getPalette());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -46,6 +48,16 @@ createRoot(document.getElementById("root")!).render(
                       {FEATURES.builds && <Route path="builds" element={<Builds />} />}
                       <Route path="players" element={<Players />} />
                       <Route path="helper" element={<Helper />} />
+                      {FEATURES.arcade && (
+                        <Route
+                          path="arcade/:game?"
+                          element={
+                            <Suspense fallback={null}>
+                              <Arcade />
+                            </Suspense>
+                          }
+                        />
+                      )}
                       <Route path="*" element={<NotFound />} />
                     </Route>
                   </Routes>

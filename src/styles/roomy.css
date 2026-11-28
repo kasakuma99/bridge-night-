@@ -1,0 +1,148 @@
+/* The roomy layout: the UI kit window with more room to breathe and a modern touch.
+   Kept from the kit: the window + title bar, tabs, VT323 headings, square corners, a faint bevel, the XP taskbar.
+   Added: bigger text + spacing everywhere, monospace capital labels, outlined tabs, a fading divider line, and an
+   accent outline on what is active.
+   Used by every theme except "Steam classic" (src/lib/palette.ts sets <html data-look="roomy">); the colours come
+   from the theme tokens (index.css for Steam olive, palettes.css for the others). Unlayered so it wins over index.css. */
+
+/* layout tokens; the colours follow the theme */
+:root[data-look="roomy"] {
+  --k-mono: "Courier New", "Lucida Console", Monaco, monospace;
+  --k-tint: color-mix(in srgb, var(--k-accent) 12%, transparent);
+  --k-rowline: color-mix(in srgb, var(--k-olive-light) 60%, transparent);
+  --k-inputbg: color-mix(in srgb, var(--k-olive-dark) 85%, #000);
+
+  /* more room: bigger text sizes */
+  --k-small: 11px;
+  --k-base: 13px;
+  --k-big: 34px;
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 13px;
+  --text-md: 14px;
+  --text-lg: 34px;
+  --text-xl: 34px;
+}
+
+/* ---------- page + window ---------- */
+[data-look="roomy"] body { line-height: 1.6; }
+[data-look="roomy"] .k-win {
+  max-width: 1240px;
+  margin-top: 32px;
+  border-color: var(--k-hi);
+  box-shadow: 0 0 0 1px #000, 4px 4px 0 rgba(0, 0, 0, .35);
+}
+[data-look="roomy"] .k-title { padding: 6px 12px; font-family: var(--k-mono); letter-spacing: .2em; color: var(--k-dim); border-bottom: 1px solid var(--k-lo); }
+[data-look="roomy"] .k-inner { padding: 18px 44px 44px; }
+
+/* ---------- type ---------- */
+[data-look="roomy"] .k-h1 { font-size: 44px; }
+[data-look="roomy"] h3, [data-look="roomy"] .k-h3,
+[data-look="roomy"] .ptable th, [data-look="roomy"] .gt thead th, [data-look="roomy"] .k-list th {
+  font-family: var(--k-mono);
+  font-weight: bold;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--k-accent);
+}
+[data-look="roomy"] .ptable th, [data-look="roomy"] .gt thead th, [data-look="roomy"] .k-list th { font-size: var(--k-small); color: var(--k-dim); }
+[data-look="roomy"] .sub { margin-top: 8px; }
+
+/* ---------- header + tabs ---------- */
+[data-look="roomy"] .k-head { gap: 18px; padding: 6px 0 22px; }
+[data-look="roomy"] .k-headtext p { max-width: none; margin-top: 6px; font-family: var(--k-mono); letter-spacing: .08em; }
+[data-look="roomy"] .k-tabs { gap: 8px; padding: 8px 0 12px; border-bottom: 0; }
+[data-look="roomy"] .k-tabs::after { content: none; }
+[data-look="roomy"] .k-tabs a {
+  padding: 6px 16px;
+  border: 1px solid var(--k-lo);
+  border-color: var(--k-hi) var(--k-lo) var(--k-lo) var(--k-hi);
+  background: transparent;
+  color: var(--k-dim);
+  font: bold var(--k-small) var(--k-mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+[data-look="roomy"] .k-tabs a::before { content: "\25C8"; margin-right: 2px; color: var(--k-hi); }
+[data-look="roomy"] .k-tabs a:hover { background: var(--k-olive-dark); color: #fff; }
+[data-look="roomy"] .k-tabs a.active { margin: 0; padding: 6px 16px; border-color: var(--k-accent); background: var(--k-tint); color: var(--k-accent) }
+[data-look="roomy"] .k-tabs a.active::before { color: var(--k-accent); }
+/* the line under the tabs: the accent fading out at both ends */
+[data-look="roomy"] .k-page { position: relative; padding-top: 30px; }
+[data-look="roomy"] .k-page::before,
+[data-look="roomy"] .k-sep {
+  content: "";
+  display: block;
+  height: 1px;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--k-accent) 25%, var(--k-accent) 75%, transparent);
+  opacity: .7;
+}
+[data-look="roomy"] .k-page::before { position: absolute; top: 0; left: 0; right: 0; }
+[data-look="roomy"] .k-sep { margin: 40px 0 28px; }
+
+/* ---------- panels + layout spacing ---------- */
+[data-look="roomy"] .panel { padding: 22px; border-color: var(--k-hi) var(--k-lo) var(--k-lo) var(--k-hi); }
+[data-look="roomy"] .ph { margin-bottom: 16px; }
+[data-look="roomy"] .head { margin-bottom: 28px; gap: 16px; }
+[data-look="roomy"] .sec { margin: 44px 0 18px; }
+[data-look="roomy"] .grid4 { gap: 20px; }
+[data-look="roomy"] .k-layout { grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
+[data-look="roomy"] .k-side { padding: 20px 18px 14px; }
+[data-look="roomy"] .k-side .k-sep { margin: 18px -18px; }
+[data-look="roomy"] .board { gap: 22px; margin-top: 22px; }
+[data-look="roomy"] .side { padding: 18px 20px; }
+[data-look="roomy"] .pl { padding: 10px 0; }
+[data-look="roomy"] .info { padding: 12px 16px; margin-bottom: 20px; }
+[data-look="roomy"] .controls { gap: 10px; margin-top: 20px; padding-top: 20px; }
+[data-look="roomy"] .note { margin-top: 14px; }
+[data-look="roomy"] .modes { gap: 12px; }
+[data-look="roomy"] .mode { min-height: 110px; background: var(--k-olive-dark); }
+[data-look="roomy"] .mode:hover:not([disabled]) { border-color: var(--k-accent); background: var(--k-olive-dark); }
+[data-look="roomy"] .start { padding: 56px 28px 32px; gap: 16px; }
+[data-look="roomy"] .start-steps { gap: 10px 32px; margin-top: 18px; padding-top: 18px; box-shadow: none; }
+[data-look="roomy"] .start-steps b { width: 20px; height: 20px; color: var(--k-accent); border: 1px solid var(--k-lo); }
+
+/* ---------- tables + lists: taller rows ---------- */
+[data-look="roomy"] .ptable th, [data-look="roomy"] .gt thead th, [data-look="roomy"] .k-list th { padding: 10px 14px; }
+[data-look="roomy"] .ptable td, [data-look="roomy"] .k-list td { padding: 10px 14px; }
+[data-look="roomy"] .ptable tbody tr + tr td, [data-look="roomy"] .k-list tbody tr + tr td { border-top: 1px solid var(--k-rowline); }
+
+/* ---------- controls: bigger hit areas, accent outline when active ---------- */
+[data-look="roomy"] .btn { min-height: 32px; padding: 4px 18px; gap: 8px; background: var(--k-olive-dark); }
+[data-look="roomy"] .btn.sm { min-height: 26px; padding: 0 12px; }
+[data-look="roomy"] .btn:hover:not([disabled]) { background: var(--k-olive-light); }
+[data-look="roomy"] .btn.pri { border-color: var(--k-accent); color: var(--k-accent); background: var(--k-tint) }
+[data-look="roomy"] .btn.pri:hover:not([disabled]) { background: var(--k-select); color: #fff; }
+[data-look="roomy"] .btn.xl { min-height: 56px; padding: 0 36px; }
+[data-look="roomy"] .btn svg, [data-look="roomy"] .icon svg { width: 15px; height: 15px; }
+[data-look="roomy"] .icon { width: 32px; height: 32px; background: var(--k-olive-dark); }
+[data-look="roomy"] .chips { gap: 8px; }
+[data-look="roomy"] .chip { min-height: 34px; padding: 3px 14px 3px 4px; background: var(--k-olive-dark); }
+[data-look="roomy"] .chip[aria-pressed="true"] { border-color: var(--k-accent); color: var(--k-accent) }
+[data-look="roomy"] .seg { padding: 3px; gap: 3px; }
+[data-look="roomy"] .seg button { min-height: 28px; padding: 0 14px; }
+[data-look="roomy"] .seg button[aria-pressed="true"] { border-color: var(--k-accent); background: var(--k-tint) }
+[data-look="roomy"] :is(.field, .f, .pl select, .kda input, .pair select, .addchip input, .search input, .prow input, .addf > input, .addf input, .addf select, input.input, .input) {
+  min-height: 32px;
+  padding: 4px 10px;
+  background: var(--k-inputbg);
+}
+[data-look="roomy"] :is(.field, .f, .input, .kda input, .addchip input, .search input):focus { outline: 0; border-color: var(--k-accent) }
+[data-look="roomy"] .search svg { left: 10px; width: 15px; height: 15px; }
+[data-look="roomy"] .search input { padding-left: 32px; }
+[data-look="roomy"] .ava { width: 30px; height: 30px; font-size: 11px; }
+[data-look="roomy"] .ava.lg { width: 56px; height: 56px; font-size: 20px; }
+[data-look="roomy"] :focus-visible { outline-color: var(--k-accent); }
+
+/* ---------- footer ---------- */
+[data-look="roomy"] .k-foot { gap: 4px 32px; line-height: 1.7; }
+[data-look="roomy"] .k-badge { border-color: var(--k-hi); color: var(--k-accent); font-family: var(--k-mono); letter-spacing: .06em; }
+
+@media (max-width: 700px) {
+  [data-look="roomy"] .k-inner { padding: 12px 16px 28px; }
+  [data-look="roomy"] .k-h1 { font-size: 34px; }
+  [data-look="roomy"] .k-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  [data-look="roomy"] .k-tabs a { padding: 6px 12px; }
+  [data-look="roomy"] .panel { padding: 16px; }
+}

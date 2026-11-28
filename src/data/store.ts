@@ -1,9 +1,10 @@
 import { FEATURES } from "../lib/features";
 import { applyFeed, decideFeed } from "../lib/live";
+import type { RawScore } from "../lib/arcade";
 import type { AppData, LiveFeed, LiveGame, Match, Player, Settings, Side } from "../lib/types";
 import { DEFAULT_SETTINGS } from "../lib/types";
 import { uid } from "../lib/util";
-import { emptyData } from "./sample";
+import { emptyData, sampleData } from "./sample";
 
 export interface StoreState {
   status: "loading" | "ready" | "error";
@@ -36,8 +37,12 @@ export interface DataStore {
   deleteMatch(matchId: string): Promise<void>;
   exportBackup(): string;
   restoreBackup(json: string): Promise<void>;
-  resetSample(): Promise<void>;
+  /** Local dev only: back to the six sample players, with no games or with ~33 fake games. */
+  resetSample(withGames?: boolean): Promise<void>;
 }
+
+/** Set while the sample live game should run (local dev only). */
+export const SAMPLE_LIVE_KEY = "bn-sample-live";
 
 export class StoreError extends Error {}
 
@@ -204,7 +209,47 @@ export class LocalStore implements DataStore {
       live: null,
     }));
   }
-  async resetSample() {
-    this.update(() => emptyData());
+  async resetSample(withGames = false) {
+    // With games, a fake live game keeps running too (src/dev/sampleGame.tsx, local dev only).
+    try {
+      if (withGames) localStorage.setItem(SAMPLE_LIVE_KEY, "1");
+      else localStorage.removeItem(SAMPLE_LIVE_KEY);
+    } catch {
+      /* storage blocked */
+    }
+    this.update(() => ({ ...(withGames ? sampleData() : emptyData()), feed: null }));
   }
 }
+
+/* ---------- Arcade scores without Supabase (local dev and `npm run dev:sample`) ---------- */
+
+const SCORES_KEY = "bn-arcade-scores-v1";
+/** Old rounds fall off, so localStorage doesn't grow forever. */
+const SCORES_PER_GAME = 200;
+
+function readScores(): Record<string, RawScore[]> {
+  try {
+    const d = JSON.parse(localStorage.getItem(SCORES_KEY) || "{}");
+    return d && typeof d === "object" && !Array.isArray(d) ? d : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The minigame_scores table, kept in this browser. Same rules as the database: own rounds only, no edits. */
+export const localScores = {
+  key: SCORES_KEY,
+  list(gameId: string): RawScore[] {
+    const rows = readScores()[gameId];
+    return Array.isArray(rows) ? rows.filter((r) => r && typeof r.playerId === "string" && Number.isFinite(r.score)) : [];
+  },
+  add(gameId: string, row: RawScore) {
+    const all = readScores();
+    all[gameId] = [...(Array.isArray(all[gameId]) ? all[gameId] : []), row].slice(-SCORES_PER_GAME);
+    try {
+      localStorage.setItem(SCORES_KEY, JSON.stringify(all));
+    } catch {
+      throw new StoreError("Could not save the score in this browser");
+    }
+  },
+};

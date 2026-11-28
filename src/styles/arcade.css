@@ -1,0 +1,302 @@
+/* Arcade (src/pages/Arcade.tsx and src/minigames/**). Looks: the "old Steam" UI kit (lenny-ui-kit.zip), see the KIT block.
+   Unlayered on purpose, like stats.css. Everything here starts with arc- so it can't touch the rest of the site.
+   The whole site uses the kit (kit.css + the tokens in index.css), so the games pick it up.
+
+   =====================================================================================
+   SHARED PRIMITIVES FOR GAME BUILDERS
+   =====================================================================================
+   The Arcade page wraps every game in an .arc-frame (you don't render that yourself): a black kit screen inside a kit window; the
+   window title bar has the Full screen button (the Versus host streams it on Discord). The leaderboard sits beside it on wide screens and
+   under it on phones. The frame becomes the full-screen element, so everything inside must scale.
+   The frame is a size container, so the primitives below size their text from the frame width (cqi):
+   the same markup is compact on a phone and big at 1280x720 full screen. No media queries needed.
+
+   Render your game's root as:
+     <div className="arc-stage"> ... </div>
+
+   .arc-stage      Game root. Centred column with even gaps; fills the frame. Put everything else inside.
+   .arc-kicker     Small muted line above the big text ("Question 3 of 10", "Round 2").
+   .arc-big        Large question or answer text. Add .sm for long questions (up to ~120 characters).
+   .arc-verdict    One result line. .ok = right (green), .bad = wrong (red).
+   .arc-score      Big number. Optional <small> label after the number.
+   .arc-timer      Progress bar. Render <div className="arc-timer" style={{ "--arc-left": 0.6 }}><i /></div>,
+                   --arc-left goes 1 -> 0 (or set an inline width on the child; <span> works as well as <i>).
+                   Drive it from JS, not a CSS animation: reduced motion would skip it.
+                   Add .low for the last seconds (turns red). Give it role="progressbar" + aria-valuenow yourself.
+   .arc-choices    Grid of 4 answer tiles (2x2, 1 column on narrow frames). Children: <button className="arc-choice">
+                   with <b>A</b> first, then the text. States via data-state="picked|correct|wrong|dim".
+   .arc-guess      Form row: <form className="arc-guess"><input className="arc-input" /><button className="btn pri">.
+   .arc-input      Big guess input (font >= 16px, so phones don't zoom). .ok / .bad colour the border.
+   .arc-pic        Square picture box for a champion image. Add .pixel for crisp blocky scaling (image-rendering: pixelated).
+                   .arc-pic > canvas works too.
+   .arc-reveal     Put on an element when it appears (or change its key) for a short fade in.
+   .arc-standings  Versus scoreboard: <ol className="arc-standings"><li className="lead"><span>Name</span><b>12</b></li>.
+   .arc-hostbar    Host controls row (Next, Reveal, +1). Small and dim until hovered or focused, pinned to the bottom
+                   right of the stage so the stream sees the game, not the buttons. Use plain <button>s inside;
+                   .arc-hostbar button.pri for the main action. Add .inline to put it in the flow instead (solo rounds).
+
+   ROOMS (src/minigames/room/RoomLobby.tsx renders these, you don't write the markup yourself)
+   .arc-room       The Versus lobby: room code, Copy invite link, players, host Start button + settings slot.
+                   Put host settings (children) as plain .seg / .btn / <label> rows; they get spacing from .arc-room-settings.
+   .arc-room-bar   Thin bar above the game while a Versus round runs: code, players, Leave.
+
+   Colours: ink / mute / line for almost everything, ice for primary buttons and the timer, green / red for right / wrong.
+   Motion: every animation here is off under prefers-reduced-motion.
+   Focus: never remove outlines; the global :focus-visible ring from index.css applies.
+   ===================================================================================== */
+
+/* ---------- game frame ---------- */
+.arc-frame {
+  position: relative; container: arc / inline-size; display: flex; flex-direction: column;
+  /* header 64 + page padding + the compact title row: the stage fills the rest of a 720px-high window */
+  min-height: clamp(420px, calc(100dvh - 150px), 760px);
+  padding: 12px 20px 20px; border-radius: var(--radius-lg); border: 1px solid var(--color-line); background: var(--color-s1);
+}
+.arc-frame:fullscreen { width: 100vw; height: 100vh; min-height: 0; border: 0; border-radius: 0; padding: 2.5vh 3.5vw 3.5vh; overflow: auto; }
+.arc-frame::backdrop { background: var(--color-s1); }
+.arc-frame-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.arc-frame-title { font: 600 clamp(13px, 1.3cqi, 18px) var(--font-disp); color: var(--color-mute); }
+.arc-fs { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--color-line); background: transparent; color: var(--color-mute); font-weight: 600; font-size: 13px; cursor: pointer; }
+.arc-fs:hover, .arc-fs:focus-visible { color: var(--color-ink); background: var(--color-s2); }
+.arc-fs svg { width: 15px; height: 15px; }
+
+
+/* =====================================================================================
+   PRIMITIVES (see the top of this file)
+   ===================================================================================== */
+.arc-stage { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(12px, 2.4cqi, 32px); width: 100%; text-align: center; }
+.arc-stage:has(> .arc-hostbar:not(.inline)) { padding-bottom: 56px; }
+
+.arc-kicker { font: 500 clamp(13px, 1.5cqi, 20px) var(--font-text); color: var(--color-mute); }
+
+.arc-big { font: 700 clamp(26px, 6cqi, 92px)/1.08 var(--font-disp); letter-spacing: -.02em; color: var(--color-ink); max-width: 22ch; text-wrap: balance; overflow-wrap: anywhere; }
+.arc-big.sm { font-size: clamp(20px, 4cqi, 60px); max-width: 30ch; line-height: 1.15; }
+
+.arc-verdict { font: 700 clamp(22px, 4cqi, 60px)/1.1 var(--font-disp); }
+.arc-verdict.ok { color: var(--arc-right); }
+.arc-verdict.bad { color: var(--color-red); }
+
+.arc-score { display: inline-flex; align-items: baseline; gap: .2em; font: 700 clamp(40px, 8cqi, 120px)/1 var(--font-disp); font-variant-numeric: tabular-nums; color: var(--color-ink); }
+.arc-score small { font: 500 .26em var(--font-text); color: var(--color-mute); }
+
+.arc-timer { width: 100%; max-width: 900px; height: clamp(6px, 1cqi, 12px); border-radius: 999px; background: var(--color-s3); overflow: hidden; }
+.arc-timer > i, .arc-timer > span { display: block; height: 100%; width: calc(var(--arc-left, 1) * 100%); border-radius: inherit; background: var(--color-ice); transition: width .25s linear; }
+.arc-timer.low > i, .arc-timer.low > span { background: var(--color-red); }
+
+.arc-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 1.4cqi, 20px); width: 100%; max-width: 1100px; }
+@container arc (max-width: 460px) { .arc-choices { grid-template-columns: minmax(0, 1fr); } }
+.arc-choice { display: flex; align-items: center; gap: clamp(10px, 1.6cqi, 22px); min-height: clamp(56px, 9cqi, 128px); padding: clamp(8px, 1.2cqi, 18px) clamp(12px, 2cqi, 28px) clamp(8px, 1.2cqi, 18px) clamp(8px, 1.2cqi, 18px); border-radius: var(--radius-md); border: 1px solid var(--color-line2); background: var(--color-s2); color: var(--color-ink); font: 600 clamp(16px, 2.7cqi, 40px)/1.15 var(--font-disp); text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+.arc-choice > b { flex: none; display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: var(--radius-sm); background: var(--color-s3); color: var(--color-mute); font-weight: 700; }
+.arc-choice > b svg { width: .9em; height: .9em; stroke-width: 3; }
+.arc-choice:hover:not([disabled]) { background: var(--color-s3); }
+.arc-choice[disabled] { cursor: default; }
+.arc-choice[data-state="picked"] { border-color: var(--color-ice); }
+.arc-choice[data-state="correct"] { border-color: var(--arc-right); background: color-mix(in srgb, var(--arc-right) 16%, var(--color-s2)); }
+.arc-choice[data-state="correct"] > b { background: var(--arc-right); color: #04220f; }
+.arc-choice[data-state="wrong"] { border-color: var(--color-red); background: color-mix(in srgb, var(--color-red) 16%, var(--color-s2)); }
+.arc-choice[data-state="wrong"] > b { background: var(--color-red); color: #fff; }
+.arc-choice[data-state="dim"] { opacity: .4; }
+
+.arc-guess { display: flex; gap: 8px; width: 100%; max-width: 640px; }
+.arc-guess .btn { min-height: 52px; }
+.arc-input { flex: 1; width: 100%; min-height: 52px; padding: 0 16px; border-radius: var(--radius-md); border: 1px solid var(--color-line2); background: var(--color-bg); color: var(--color-ink); font: 600 clamp(17px, 2.4cqi, 30px) var(--font-disp); }
+.arc-input::placeholder { color: var(--color-dim); font-weight: 500; }
+.arc-input:focus { border-color: var(--color-ice); }
+.arc-input.ok { border-color: var(--arc-right); }
+.arc-input.bad { border-color: var(--color-red); }
+
+.arc-pic { position: relative; width: min(100%, clamp(180px, 34cqi, 420px)); aspect-ratio: 1; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--color-line2); background: var(--color-s2); }
+.arc-pic > img, .arc-pic > canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.arc-pic.pixel > img, .arc-pic.pixel > canvas { image-rendering: pixelated; }
+
+.arc-reveal { animation: arc-fade .2s ease-out both; }
+
+.arc-standings { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 760px; counter-reset: arc-st; }
+.arc-standings li { counter-increment: arc-st; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: clamp(10px, 1.6cqi, 20px); padding: clamp(6px, 1cqi, 12px) 4px; border-bottom: 1px solid var(--color-line); font: 500 clamp(16px, 2.4cqi, 34px) var(--font-disp); text-align: left; }
+.arc-standings li::before { content: counter(arc-st); color: var(--color-dim); min-width: 1.4em; }
+.arc-standings li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arc-standings li > b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.arc-standings li.lead > span, .arc-standings li.lead > b { font-weight: 700; }
+
+.arc-hostbar { position: absolute; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; opacity: .5; transition: opacity .15s; }
+.arc-hostbar:hover, .arc-hostbar:focus-within { opacity: 1; }
+.arc-hostbar.inline { position: static; opacity: 1; justify-content: center; }
+.arc-hostbar button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border-radius: var(--radius-sm); border: 1px solid var(--color-line2); background: var(--color-s2); color: var(--color-ink); font: 600 13px var(--font-text); cursor: pointer; transition: background .15s; }
+.arc-hostbar button:hover:not([disabled]) { background: var(--color-s3); }
+.arc-hostbar button.pri { background: var(--color-ice); border-color: var(--color-ice); color: var(--color-on-ice); }
+.arc-hostbar button.pri:hover:not([disabled]) { background: var(--color-ice-hover); }
+.arc-hostbar button[disabled] { opacity: .4; cursor: not-allowed; }
+.arc-hostbar svg { width: 15px; height: 15px; }
+
+/* =====================================================================================
+   ROOMS (src/minigames/room/RoomLobby.tsx). Sized from the frame (cqi): big on a 1280x720 stream, fine at 400px.
+   ===================================================================================== */
+.arc-room { display: grid; gap: clamp(12px, 2cqi, 24px); width: 100%; max-width: 1040px; margin: 0 auto; text-align: left; }
+.arc-room-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.arc-room-head h2 { font-size: clamp(22px, 3cqi, 40px); overflow-wrap: anywhere; }
+.arc-room-kicker, .arc-room-label { font: 500 clamp(13px, 1.3cqi, 17px) var(--font-text); color: var(--color-mute); margin: 0 0 4px; }
+.arc-room-leave { flex: none; min-height: 38px; padding: 0 12px; font-size: 14px; color: var(--color-mute); }
+.arc-room-leave svg, .arc-room-copy svg { width: 18px; height: 18px; }
+
+.arc-room-status { margin: 0; color: var(--color-mute); font-weight: 600; font-size: clamp(14px, 1.6cqi, 20px); }
+.arc-room-status.error { color: var(--color-red); }
+
+.arc-room-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(16px, 2.4cqi, 32px); align-items: start; }
+@container arc (max-width: 620px) { .arc-room-grid { grid-template-columns: minmax(0, 1fr); } }
+.arc-room-join, .arc-room-people { display: grid; align-content: start; gap: 8px; }
+
+.arc-room-code { font: 700 clamp(44px, 8cqi, 108px)/1 var(--font-disp); letter-spacing: .08em; color: var(--color-ink); }
+.arc-room-code.empty { color: var(--color-dim); }
+
+.arc-room-invite { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 4px; }
+.arc-room-copy { min-height: 44px; }
+.arc-room-url { min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--radius-md); border: 1px solid var(--color-line2); background: var(--color-bg); color: var(--color-mute); font: 500 13px var(--font-text); text-overflow: ellipsis; }
+.arc-room-url:focus { color: var(--color-ink); border-color: var(--color-ice); }
+.arc-room-copied { grid-column: 1 / -1; min-height: 1.2em; color: var(--color-mute); font-size: 13px; }
+@container arc (max-width: 420px) { .arc-room-invite { grid-template-columns: minmax(0, 1fr); } }
+
+.arc-room-players { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.arc-room-players li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--color-line); font: 500 clamp(14px, 1.7cqi, 22px) var(--font-text); }
+.arc-room-players li:last-child { border-bottom: 0; }
+.arc-room-players .ava { width: clamp(26px, 3cqi, 36px); height: clamp(26px, 3cqi, 36px); font-size: clamp(11px, 1.2cqi, 14px); }
+.arc-room-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arc-room-tag { flex: none; color: var(--color-mute); font-size: .8em; }
+.arc-room-none { color: var(--color-mute); font-size: 14px; }
+
+.arc-room-host { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; align-items: end; padding-top: clamp(12px, 2cqi, 20px); border-top: 1px solid var(--color-line); }
+.arc-room-host:not(:has(.arc-room-settings)) { grid-template-columns: minmax(0, 1fr); justify-items: end; }
+.arc-room-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; color: var(--color-mute); font-size: 14px; }
+.arc-room-settings label { display: grid; gap: 6px; font-weight: 600; }
+.arc-room-start { display: grid; justify-items: end; gap: 6px; }
+.arc-room-go { min-width: 120px; }
+.arc-room-hint { margin: 0; color: var(--color-dim); font-size: 13px; text-align: right; }
+@container arc (max-width: 620px) {
+  .arc-room-host { grid-template-columns: minmax(0, 1fr); }
+  .arc-room-start { justify-items: stretch; }
+  .arc-room-hint { text-align: center; }
+}
+
+.arc-room-wait { margin: 0; padding-top: clamp(12px, 2cqi, 20px); border-top: 1px solid var(--color-line); color: var(--color-mute); font: 500 clamp(15px, 1.8cqi, 24px) var(--font-text); text-align: center; }
+.arc-room-wait b { color: var(--color-ink); }
+
+/* during the game */
+.arc-room-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; width: 100%; padding: 4px 0 8px; border-bottom: 1px solid var(--color-line); font-size: 14px; color: var(--color-mute); text-align: left; }
+.arc-room-bar-code b { color: var(--color-ink); letter-spacing: .06em; }
+.arc-room-bar-people b { color: var(--color-ink); }
+.arc-room-bar-note { font-weight: 600; color: var(--color-ink); }
+.arc-room-bar-note.bad { color: var(--color-red); }
+.arc-room-bar-leave { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--color-line); background: transparent; color: var(--color-mute); font: 600 13px var(--font-text); cursor: pointer; }
+.arc-room-bar-leave:hover { background: var(--color-s2); color: var(--color-ink); }
+.arc-room-bar-leave svg { width: 15px; height: 15px; }
+
+/* ---------- keyframes ---------- */
+@keyframes arc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes arc-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .arc *, .arc *::before, .arc *::after { animation: none !important; transition: none !important; }
+}
+
+/* =====================================================================================
+   ARCADE IN THE UI KIT. The window, tabs, sidebar, lists and taskbar come from Layout.tsx + kit.css, and the
+   site tokens are the kit's (index.css), so the games pick the kit up without their own changes.
+   ===================================================================================== */
+.arc {
+  --arc-right: #a6c95a;
+  --color-bg: #000;
+  /* VT323 has one weight: never fake a bold one */
+  font-synthesis: none;
+}
+.arc .arc-cg-spin { border-radius: 50%; }
+
+/* ---------- home: who is here, lists ---------- */
+.k-people { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.k-people li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.k-people li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arc .k-people .ava, .arc .k-room .ava { width: 16px; height: 16px; font-size: 8px; }
+.k-list .k-go { width: 1%; text-align: right; vertical-align: middle; }
+.k-list .k-modes { white-space: nowrap; }
+.k-list .k-hot { color: var(--k-accent); font-weight: bold; white-space: nowrap; }
+.k-room { display: flex; align-items: flex-start; gap: 8px; }
+.k-room .ava { margin-top: 3px; }
+
+/* ---------- the League lobby window ---------- */
+.k-lobby { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 4px 20px; padding: 18px 22px; place-items: center stretch; }
+.k-lobby-n { grid-row: 1 / 3; font: 72px/1 var(--k-head); color: var(--k-accent); white-space: nowrap; }
+.k-lobby-n small { font-size: 32px; color: var(--k-dim); }
+.k-lobby-n.off { color: var(--k-dim); }
+.k-slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; align-self: end; }
+.k-slots i { height: 22px; background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-sunken); }
+.k-slots i.on { background: var(--k-accent); border-color: var(--k-raised); }
+.k-lobby-phase { align-self: start; font: 20px/1 var(--k-head); color: var(--k-text); text-transform: uppercase; }
+.arc .btn.k { min-width: 72px; }
+
+/* ---------- game page ---------- */
+.k-play { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 24px; align-items: start; }
+.k-play.solo-less { grid-template-columns: minmax(0, 1fr); }
+.k-gamebox { min-width: 0; }
+.arc .arc-frame { background: #000; border: 1px solid; border-color: var(--k-sunken); }
+.arc .arc-frame::backdrop { background: #000; }
+.arc .arc-frame { min-height: clamp(400px, calc(100dvh - 120px), 760px); scroll-margin-top: 8px; font-size: 15.5px; line-height: 1.55; }
+
+.arc-lb { position: sticky; top: 12px; }
+.k-lbtabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
+.k-lbtabs button { flex: 1 1 auto; padding: 1px 6px; border: 1px solid; border-color: var(--k-raised); background: var(--k-olive); color: var(--k-text); font: 11px var(--k-body); cursor: pointer; }
+.k-lbtabs button:hover { background: var(--k-olive-light); }
+.k-lbtabs button[aria-pressed="true"] { border-color: var(--k-sunken); background: var(--k-olive-dark); color: var(--k-accent); }
+.arc-lb-skel { display: grid; gap: 4px; }
+.arc-lb-list { list-style: none; margin: 0; padding: 0; }
+.arc-lb-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 3px 0; }
+.arc-lb-list li + li { border-top: 1px dotted var(--k-olive-light); }
+.arc-lb-pos { color: var(--k-dim); }
+.arc-lb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arc-lb-score { text-align: right; white-space: nowrap; color: var(--k-accent); }
+.arc-lb-score small { color: var(--k-dim); font-size: 10px; }
+.arc-lb-list li.first { margin: 0 -6px; padding: 3px 6px; background: var(--k-select); }
+.arc-lb-list li.first span { color: #fff; font-weight: bold; }
+.arc-loading { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--k-dim); min-height: 240px; }
+
+/* ---------- XP taskbar (the only rounded, gradient thing) ---------- */
+
+/* ---------- games inside the black screen: flat kit surfaces instead of glows and gradients ---------- */
+.arc .arc-choice { background: var(--k-olive); border: 1px solid; border-color: var(--k-raised); transition: none; }
+.arc .arc-choice:hover:not([disabled]) { background: var(--k-olive-light); }
+.arc .arc-choice > b { background: var(--k-olive-dark); color: var(--k-accent); }
+.arc .arc-choice[data-state="picked"] { border-color: var(--k-accent); }
+.arc .arc-timer { background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-sunken); }
+.arc .arc-timer > i, .arc .arc-timer > span { background: var(--k-accent); }
+.arc .arc-timer.low > i, .arc .arc-timer.low > span { background: var(--color-red); }
+.arc .arc-score, .arc .arc-room-code { color: var(--k-accent); }
+.arc .arc-big, .arc .arc-cg-answer, .arc .arc-tv-title { letter-spacing: 0; font-weight: normal; }
+.arc .arc-input, .arc .arc-room-url { background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-sunken); }
+.arc .arc-input:focus { border-color: var(--k-accent); }
+.arc .arc-hostbar button { background: var(--k-olive); border: 1px solid; border-color: var(--k-raised); font-family: var(--k-body); transition: none; }
+.arc .arc-hostbar button.pri { background: var(--k-olive); color: var(--k-accent); border-color: var(--k-raised); font-weight: bold; }
+.arc .arc-hostbar button:hover:not([disabled]) { background: var(--k-olive-light); }
+.arc .arc-fs { background: var(--k-olive); border-color: var(--k-raised); color: var(--k-text); }
+.arc .arc-cg-frame, .arc .arc-cg-frame.revealed, .arc .arc-cg-list { box-shadow: none; }
+.arc .arc-cg-frame.revealed { border-color: var(--k-accent); }
+.arc .arc-cg-podium li i, .arc .arc-cg-podium li.p1 i, .arc .arc-cg-podium li.p3 i { background: var(--k-olive); border: 1px solid; border-color: var(--k-raised); color: var(--k-accent); }
+.arc .arc-cg-podium li.p1 i { background: var(--k-select); color: #fff; }
+.arc .arc-cg-loading { background: var(--k-olive-dark); }
+.arc .arc-tv-seg button[aria-pressed="true"], .arc .arc-tv-chips button[aria-pressed="true"] { background: var(--k-select); border-color: var(--k-sunken); color: #fff; }
+.arc .arc-tv-chip[class] { color: var(--k-accent); border-color: var(--k-olive-light); background: var(--k-olive-dark); }
+.arc-cg-opt.off { opacity: .4; cursor: not-allowed; }
+.arc-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.arc .pop { animation: none; }
+.arc-none { color: var(--color-mute); font-size: 14px; }
+
+/* ---------- smaller screens ---------- */
+@media (max-width: 960px) {
+  .k-play { grid-template-columns: minmax(0, 1fr); }
+  .arc-lb { position: static; }
+}
+@media (max-width: 700px) {
+  .k-list .k-no, .k-list .k-modes { display: none; }
+  .k-lobby { gap: 4px 14px; padding: 14px; }
+  .k-lobby-n { font-size: 52px; }
+  .arc-frame { padding: 10px 12px 14px; }
+  .arc .arc-frame { min-height: 380px; }
+  .arc-guess { flex-wrap: wrap; }
+  .arc-guess .btn { flex: 1 1 100%; }
+}
