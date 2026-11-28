@@ -39,7 +39,7 @@
 .k-acct { margin-left: auto; align-self: flex-start; }
 .k-acct .btn { min-height: 0; padding: 2px 10px; gap: 6px; }
 .k-acct .btn svg { width: 12px; height: 12px; }
-.k-acct .qol-face { width: 16px !important; height: 16px !important; }
+.k-acct .qol-acct-btn .qol-face { width: 16px !important; height: 16px !important; }
 
 /* ---------- tabs, like Store | Library | Community ---------- */
 /* stays at the top while you scroll, so the sections are always one click away */
