@@ -80,6 +80,8 @@
 .k-pal > span { margin-right: 3px; font-weight: normal; color: var(--k-dim); text-transform: none; letter-spacing: 0; }
 .k-pal button { position: relative; width: 16px; height: 16px; padding: 0; border: 1px solid; border-color: var(--k-raised); cursor: pointer; }
 .k-pal button i { position: absolute; right: 1px; bottom: 1px; width: 5px; height: 5px; }
+/* roomy layouts get an inner frame, so "Steam" and "Steam classic" look different */
+.k-pal button[data-roomy]::after { content: ""; position: absolute; inset: 2px; border: 1px solid rgba(255, 255, 255, .55); }
 .k-pal button:hover { outline: 1px solid var(--k-text); outline-offset: 0; }
 .k-pal button[aria-pressed="true"] { border-color: var(--k-sunken); outline: 1px dotted var(--k-accent); outline-offset: 1px; }
 @media (max-width: 700px) {

@@ -14,6 +14,7 @@ import { pageTitle } from "./qol/logic";
 import "../styles/qol.css";
 import "../styles/kit.css";
 import "../styles/palettes.css";
+import "../styles/roomy.css";
 import { PALETTES, getPalette, setPalette, type PaletteId } from "../lib/palette";
 
 // npm run dev:live only: not in the production build.
@@ -115,6 +116,7 @@ function PalettePicker() {
           title={p.label}
           aria-label={p.label}
           aria-pressed={cur === p.id}
+          data-roomy={"roomy" in p ? "" : undefined}
           style={{ background: p.swatch }}
           onClick={() => {
             setPalette(p.id);
