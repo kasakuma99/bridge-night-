@@ -39,7 +39,7 @@ dialog.qol-login { max-width: 440px; }
 .qol-acct-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
 .btn svg.qol-chev { width: 11px; height: 11px; color: var(--k-dim); }
 .qol-acct-btn[aria-expanded="true"] .qol-chev { transform: rotate(180deg); }
-.qol-acct-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 10; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 32px)); padding: 6px; display: grid; gap: 2px; background: var(--k-olive); border-color: var(--k-raised); box-shadow: 0 0 0 1px #000, 4px 4px 0 rgba(0, 0, 0, .35); }
+.qol-acct-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 40; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 32px)); padding: 6px; display: grid; gap: 2px; background: var(--k-olive); border-color: var(--k-raised); box-shadow: 0 0 0 1px #000, 4px 4px 0 rgba(0, 0, 0, .35); }
 .qol-acct-who { display: flex; gap: 10px; align-items: center; padding: 4px 4px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--k-lo); }
 .qol-acct-who b { display: block; overflow-wrap: anywhere; }
 .qol-acct-who .sub { display: block; margin: 0; }
