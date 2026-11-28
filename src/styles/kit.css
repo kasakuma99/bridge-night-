@@ -21,20 +21,20 @@
 .k-link:hover, .k-inner p a:not(.btn):hover, .k-inner td a:not(.btn):hover { color: var(--k-accent); }
 
 .k-h1, .k-h2 { margin: 0; font-family: var(--k-head); font-weight: normal; line-height: 1; letter-spacing: 0; }
-.k-h1 { font-size: 44px; color: #fff; }
+.k-h1 { font-size: 40px; color: #fff; }
 .k-h2 { font-size: var(--k-big); color: var(--k-accent); margin-bottom: 12px; }
 .k-h3 { margin: 0 0 8px; font: bold var(--k-small) var(--k-body); text-transform: uppercase; letter-spacing: .1em; color: var(--k-accent); }
 .k-h3 .k-dim { font-weight: normal; }
 .k-dim { margin: 0; color: var(--k-dim); }
 
 /* etched line: a dark line with a light line under it */
-.k-sep { height: 0; margin: 28px 0; border: 0; border-top: 1px solid var(--k-lo); border-bottom: 1px solid var(--k-olive-light); }
+.k-sep { height: 0; margin: 24px 0; border: 0; border-top: 1px solid var(--k-lo); border-bottom: 1px solid var(--k-olive-light); }
 
 /* ---------- header: globe, site name, one line, account ---------- */
-.k-head { display: flex; align-items: center; gap: 18px; padding: 8px 0 20px; }
+.k-head { display: flex; align-items: center; gap: 14px; padding: 4px 0 14px; }
 .k-globe { flex: none; }
 .k-headtext { min-width: 0; }
-.k-headtext p { margin: 6px 0 0; max-width: 60ch; color: var(--k-dim); }
+.k-headtext p { margin: 2px 0 0; max-width: 60ch; color: var(--k-dim); }
 .k-headtext a { text-decoration: none; color: inherit; }
 .k-acct { margin-left: auto; align-self: flex-start; }
 .k-acct .btn { min-height: 0; padding: 2px 10px; gap: 6px; }
@@ -42,12 +42,13 @@
 .k-acct .qol-face { width: 16px !important; height: 16px !important; }
 
 /* ---------- tabs, like Store | Library | Community ---------- */
-.k-tabs { display: flex; gap: 3px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--k-lo); }
+/* stays at the top while you scroll, so the sections are always one click away */
+.k-tabs { position: sticky; top: 0; z-index: 20; display: flex; gap: 3px; padding-top: 4px; overflow-x: auto; scrollbar-width: none; background: var(--k-olive); border-bottom: 1px solid var(--k-lo); }
 .k-tabs::-webkit-scrollbar { display: none; }
 .k-tabs a { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 14px; background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-hi) var(--k-lo) transparent var(--k-hi); border-bottom: 0; color: var(--k-text); text-decoration: none; }
 .k-tabs a:hover { background: var(--k-olive-light); color: #fff; }
 .k-tabs a.active { background: var(--k-olive); color: var(--k-accent); margin-bottom: -1px; padding-bottom: 4px; }
-.k-page { padding-top: 24px; }
+.k-page { padding-top: 20px; }
 
 /* ---------- two columns: 180px sidebar + content ---------- */
 .k-layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 32px; }
@@ -76,10 +77,12 @@
 .k-note { margin: 8px 0 0; }
 
 /* ---------- footer ---------- */
-.k-foot { padding: 0; border: 0; font-size: var(--k-small); color: var(--k-dim); }
-.k-foot p { margin: 0 0 6px; max-width: 80ch; }
-.k-foot nav { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; }
-.k-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* one compact block: links and small print on the left, badges on the right */
+.k-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 24px; align-items: start; padding: 0; border: 0; font-size: var(--k-small); line-height: 1.5; color: var(--k-dim); }
+.k-foot > * { grid-column: 1; }
+.k-foot p { margin: 0; max-width: 90ch; }
+.k-foot nav { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 4px; }
+.k-badges { grid-column: 2; grid-row: 1 / span 3; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .k-badge { display: grid; place-items: center; width: 88px; height: 31px; background: #000; border: 1px solid var(--k-olive-light); color: var(--k-accent); font: bold 9px/1.1 var(--k-body); text-align: center; }
 
 /* ---------- XP taskbar (the only rounded, gradient thing) ---------- */
@@ -97,7 +100,9 @@ body { padding-bottom: 30px; }
 @media (max-width: 700px) {
   .k-win { margin: 0; border-left: 0; border-right: 0; }
   .k-inner { padding: 8px 16px 24px; }
-  .k-head { gap: 10px; padding-bottom: 14px; }
+  .k-head { gap: 10px; padding-bottom: 10px; }
+  .k-foot { grid-template-columns: minmax(0, 1fr); }
+  .k-badges { grid-column: 1; grid-row: auto; margin-top: 6px; }
   .k-globe { width: 48px !important; height: 48px !important; }
   .k-h1 { font-size: 34px; }
   .k-headtext p { display: none; }

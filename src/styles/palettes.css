@@ -1,0 +1,87 @@
+/* Colour themes (src/lib/palette.ts sets <html data-palette="...">). Olive is the default in index.css.
+   A theme only swaps the kit tokens; the site-wide Tailwind colours follow them through the block below.
+   Unlayered so it wins over the @theme layer. */
+
+:root[data-palette] {
+  --color-s1: var(--k-olive-dark);
+  --color-s2: var(--k-olive-dark);
+  --color-s3: var(--k-olive-light);
+  --color-line: var(--k-lo);
+  --color-line2: var(--k-olive-light);
+  --color-ink: var(--k-text);
+  --color-mute: var(--k-dim);
+  --color-dim: color-mix(in srgb, var(--k-dim) 85%, var(--k-olive));
+  --color-ice: var(--k-accent);
+  --color-ice-hover: color-mix(in srgb, var(--k-accent) 80%, #fff);
+  --color-on-ice: var(--k-lo);
+  --color-gold: var(--k-accent);
+}
+
+/* cool grey-blue, amber accent */
+:root[data-palette="slate"] {
+  --k-olive: #4a5262;
+  --k-olive-dark: #3b414e;
+  --k-olive-light: #5d6779;
+  --k-hi: #8b95a8;
+  --k-lo: #23272f;
+  --k-text: #e2e6ee;
+  --k-dim: #a4acbb;
+  --k-visited: #c5cad5;
+  --k-accent: #e2b45a;
+  --k-select: #9a7430;
+}
+
+/* deep navy, teal accent */
+:root[data-palette="midnight"] {
+  --k-olive: #2d3b54;
+  --k-olive-dark: #233045;
+  --k-olive-light: #3e5070;
+  --k-hi: #6b80a6;
+  --k-lo: #121a28;
+  --k-text: #dfe7f3;
+  --k-dim: #9cabc4;
+  --k-visited: #c0cadb;
+  --k-accent: #7fd4c4;
+  --k-select: #2f7f74;
+  --color-blue: #9bb8ff;
+}
+
+/* neutral dark grey, orange accent */
+:root[data-palette="graphite"] {
+  --k-olive: #3b3b3b;
+  --k-olive-dark: #2e2e2e;
+  --k-olive-light: #4f4f4f;
+  --k-hi: #7c7c7c;
+  --k-lo: #191919;
+  --k-text: #e8e8e8;
+  --k-dim: #a9a9a9;
+  --k-visited: #c8c8c8;
+  --k-accent: #f0a23a;
+  --k-select: #a5661a;
+}
+
+/* warm brown, sand accent */
+:root[data-palette="ember"] {
+  --k-olive: #5a4438;
+  --k-olive-dark: #48362c;
+  --k-olive-light: #6f5546;
+  --k-hi: #9e7f6c;
+  --k-lo: #2a1d17;
+  --k-text: #f2e7dd;
+  --k-dim: #bea898;
+  --k-visited: #d6c6b8;
+  --k-accent: #ecc874;
+  --k-select: #9a6e2a;
+  --color-red: #f08a70;
+}
+
+/* ---------- the picker in the window title bar ---------- */
+.k-pal { display: flex; align-items: center; gap: 3px; margin-right: 8px; }
+.k-pal > span { margin-right: 3px; font-weight: normal; color: var(--k-dim); text-transform: none; letter-spacing: 0; }
+.k-pal button { position: relative; width: 16px; height: 16px; padding: 0; border: 1px solid; border-color: var(--k-raised); cursor: pointer; }
+.k-pal button i { position: absolute; right: 1px; bottom: 1px; width: 5px; height: 5px; }
+.k-pal button:hover { outline: 1px solid var(--k-text); outline-offset: 0; }
+.k-pal button[aria-pressed="true"] { border-color: var(--k-sunken); outline: 1px dotted var(--k-accent); outline-offset: 1px; }
+@media (max-width: 700px) {
+  .k-pal > span { display: none; }
+}

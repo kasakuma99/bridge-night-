@@ -242,8 +242,8 @@ export function Form({ id, n }: { id: string; n: number }) {
 export function Logo({ size = 30 }: { size?: number }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden style={{ width: size, height: size }}>
-      <rect x="1" y="1" width="30" height="30" fill="#3e4637" stroke="#8c9880" />
-      <path d="M6 22h20M9 22v-6l7-6 7 6v6" fill="none" stroke="#c4b550" strokeWidth="2.2" strokeLinejoin="round" />
+      <rect x="1" y="1" width="30" height="30" style={{ fill: "var(--k-olive-dark)", stroke: "var(--k-hi)" }} />
+      <path d="M6 22h20M9 22v-6l7-6 7 6v6" fill="none" style={{ stroke: "var(--k-accent)" }} strokeWidth="2.2" strokeLinejoin="round" />
       <rect x="14" y="15" width="4" height="4" fill="#e07a64" />
     </svg>
   );

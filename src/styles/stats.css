@@ -50,8 +50,8 @@
 .elo-chart .ln { fill: none; stroke-width: 2; stroke-linejoin: miter; }
 .elo-chart .up .ln { stroke: var(--k-accent); }
 .elo-chart .down .ln { stroke: var(--color-red); }
-.elo-chart .up .area { fill: rgba(196, 181, 80, .12); }
-.elo-chart .down .area { fill: rgba(224, 122, 100, .12); }
+.elo-chart .up .area { fill: color-mix(in srgb, var(--k-accent) 12%, transparent); }
+.elo-chart .down .area { fill: color-mix(in srgb, var(--color-red) 12%, transparent); }
 .elo-chart .base { stroke: var(--k-olive-light); stroke-width: 1; stroke-dasharray: 2 2; }
 .pc-h { margin-bottom: 6px; }
 .elo-log { list-style: none; margin: 0; padding: 0 8px; display: grid; background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-sunken); }

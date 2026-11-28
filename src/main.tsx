@@ -8,6 +8,7 @@ import { AuthProvider, DataProvider, DDragonProvider, PrefsProvider } from "./da
 import { ConfirmProvider, ToastProvider } from "./components/ui";
 import { Layout } from "./components/Layout";
 import { FEATURES } from "./lib/features";
+import { applyPalette, getPalette } from "./lib/palette";
 import Teams from "./pages/Teams";
 import TeamsClassic from "./pages/TeamsClassic";
 import Live from "./pages/Live";
@@ -23,6 +24,9 @@ import NotFound from "./pages/NotFound";
 
 // The Arcade loads only when someone opens it, so the rest of the site stays small.
 const Arcade = lazy(() => import("./pages/Arcade"));
+
+// Apply the saved colour theme before the first paint.
+applyPalette(getPalette());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

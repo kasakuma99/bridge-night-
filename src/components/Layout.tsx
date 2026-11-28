@@ -13,6 +13,8 @@ import { OfflineBanner, UpdateNotice } from "./qol/Notices";
 import { pageTitle } from "./qol/logic";
 import "../styles/qol.css";
 import "../styles/kit.css";
+import "../styles/palettes.css";
+import { PALETTES, getPalette, setPalette, type PaletteId } from "../lib/palette";
 
 // npm run dev:live only: not in the production build.
 const LiveBridge =
@@ -100,6 +102,32 @@ function Taskbar({ here, extra }: { here: [string, string] | null; extra: Task |
   );
 }
 
+/** Colour theme picker in the window title bar. */
+function PalettePicker() {
+  const [cur, setCur] = useState<PaletteId>(getPalette);
+  return (
+    <span className="k-pal" role="group" aria-label="Colour theme">
+      <span>Colours</span>
+      {PALETTES.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          title={p.label}
+          aria-label={p.label}
+          aria-pressed={cur === p.id}
+          style={{ background: p.swatch }}
+          onClick={() => {
+            setPalette(p.id);
+            setCur(p.id);
+          }}
+        >
+          <i style={{ background: p.accent }} />
+        </button>
+      ))}
+    </span>
+  );
+}
+
 /**
  * Every page sits in one olive window (the old Steam UI kit, src/styles/kit.css): title bar, globe header with the
  * account menu, section tabs, the page, an etched line, the footer. The XP taskbar is fixed at the bottom.
@@ -136,14 +164,15 @@ export function Layout() {
       <div className="k-win">
         <div className="k-title">
           <span>{here ? `${SITE_NAME} - ${here[1]}` : SITE_NAME}</span>
-          <span className="k-ctrls" aria-hidden>
-            <span>_</span>
-            <span>&times;</span>
+          <span className="k-ctrls">
+            <PalettePicker />
+            <span aria-hidden>_</span>
+            <span aria-hidden>&times;</span>
           </span>
         </div>
         <div className="k-inner">
           <header className="k-head">
-            <Globe text={(here?.[1] ?? "Bridge").toUpperCase()} size={80} />
+            <Globe text={(here?.[1] ?? "Bridge").toUpperCase()} size={60} />
             <div className="k-headtext">
               <Link className="k-h1" to="/" aria-label={`${SITE_NAME} home`}>
                 {SITE_NAME}

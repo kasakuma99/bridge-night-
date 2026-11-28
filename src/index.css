@@ -181,7 +181,9 @@
   .pair { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--k-dim); }
 
   /* create random teams */
-  .start { display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; min-height: min(50vh, 360px); margin-top: 16px; padding: 24px; background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-sunken); }
+  .start-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; margin: 14px 0 0; padding: 12px 0 0; list-style: none; color: var(--k-dim); border-top: 1px solid var(--k-lo); box-shadow: inset 0 1px 0 var(--k-olive-light); }
+  .start-steps b { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 4px; background: #000; color: var(--k-accent); font-size: var(--k-small); }
+  .start { display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; min-height: 0; margin-top: 4px; padding: 40px 24px 24px; background: var(--k-olive-dark); border: 1px solid; border-color: var(--k-sunken); }
   .btn.xl { min-height: 44px; padding: 0 28px; font: var(--k-big) var(--k-head); color: var(--k-accent); white-space: normal; }
   .btn.xl svg { width: 20px; height: 20px; }
   .modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }

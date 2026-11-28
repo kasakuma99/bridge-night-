@@ -148,6 +148,17 @@ export default function Teams() {
           Create random teams
         </button>
         {!isMember && <p className="sub">Log in as a member to make teams.</p>}
+        <ol className="start-steps">
+          <li>
+            <b>1</b> Pick a mode (1v1 to 5v5)
+          </li>
+          <li>
+            <b>2</b> Tick who is playing
+          </li>
+          <li>
+            <b>3</b> Get fair random teams
+          </li>
+        </ol>
       </section>
     );
 
