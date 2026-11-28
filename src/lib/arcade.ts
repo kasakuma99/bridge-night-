@@ -93,7 +93,7 @@ export function lobbyFromFeed(feed: LiveFeed | null | undefined, now: number): L
 const CATEGORY_IDS = new Set<string>(TRIVIA_CATEGORIES.map((c) => c.id));
 export const isTriviaCategory = (c: unknown): c is TriviaCategory => typeof c === "string" && CATEGORY_IDS.has(c);
 
-/** Limits of public.trivia_questions / trivia_settings (20261127100000_arcade_rooms_trivia.sql). */
+/** Limits of public.trivia_questions / trivia_settings (20261127110000_arcade_rooms_trivia.sql). */
 export const TRIVIA_LIMITS = { question: 200, answer: 100, topic: 40, fact: 300, accept: 10, notes: 4000 } as const;
 
 const str = (x: unknown) => (typeof x === "string" ? x.trim() : "");

@@ -20,7 +20,7 @@ import type { Room, RoomInfo, RoomPlayer } from "./types";
  *   "close"  host -> everyone   the host ended the room (left the page inside the site, or leave())
  * Open rooms: every hosting tab tracks { rooms: RoomInfo[] } on the private presence topic "bn-arcade-rooms"
  * (./directory.ts). Its own topic, so the "bn-arcade" presence in ../data.ts is untouched.
- * Only approved members can join any of these topics (RLS on realtime.messages, 20261127100000_arcade_rooms_trivia.sql).
+ * Only approved members can join any of these topics (RLS on realtime.messages, 20261127110000_arcade_rooms_trivia.sql).
  *
  * Trust: Realtime does not say who sent a broadcast and presence keys are chosen by the client, so the sender checks
  * (players only take state from the host's key, the host only takes actions from keys in the room) stop mix-ups, stale

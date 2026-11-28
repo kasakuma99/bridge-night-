@@ -56,7 +56,7 @@ export async function fetchMyPlayerId(sb: SupabaseClient, userId: string): Promi
 }
 
 /* ---------- trivia that admins edit: public.trivia_questions and public.trivia_settings ---------- */
-/* (20261127100000_arcade_rooms_trivia.sql: members read, admins write) */
+/* (20261127110000_arcade_rooms_trivia.sql: members read, admins write) */
 
 const ADMINS_ONLY = "Only admins can change trivia.";
 

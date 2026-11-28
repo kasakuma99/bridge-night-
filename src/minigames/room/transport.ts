@@ -58,7 +58,7 @@ export function realtimeTransport(client: SupabaseClient, topic: string, key: st
       h.status("connecting");
       void (leaving.get(topic) ?? Promise.resolve()).then(() => {
         if (dead) return;
-        // Private: only approved members may join (RLS on realtime.messages, 20261127100000_arcade_rooms_trivia.sql).
+        // Private: only approved members may join (RLS on realtime.messages, 20261127110000_arcade_rooms_trivia.sql).
         const c = client.channel(topic, { config: { private: true, presence: { key }, broadcast: { self: false, ack: false } } });
         ch = c;
         c.on("presence", { event: "sync" }, () => {

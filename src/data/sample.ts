@@ -92,5 +92,11 @@ export function sampleData(now = Date.now()): AppData {
   });
   // Teams already made for the next game (the Teams page shows them; the sample live game plays them).
   const live = makeTeams({ selected: ids, size: 3, style: "random", ratingOf: () => 1000, sitPriority: {}, rng: r, now });
-  return { players, matches, live, settings: { ...DEFAULT_SETTINGS } };
+  // Champ selects that went back to the lobby.
+  const rerolls = [
+    { at: evening(4, 0.05), size: 2, players: ["p0", "p1", "p2", "p4"] },
+    { at: evening(2, 0.1), size: 3, players: ids },
+    { at: evening(1, 0.2), size: 2, players: ["p0", "p1", "p3", "p5"] },
+  ];
+  return { players, matches, live, settings: { ...DEFAULT_SETTINGS }, rerolls };
 }

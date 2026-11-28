@@ -26,7 +26,7 @@ export const NO_HOST_MS = 8_000;
 /** The host sends its state at most this often; the newest state always goes out. */
 export const STATE_MIN_GAP_MS = 100;
 
-/** Realtime topic of a room (Supabase). The RLS policies in 20261127100000_arcade_rooms_trivia.sql match this. */
+/** Realtime topic of a room (Supabase). The RLS policies in 20261127110000_arcade_rooms_trivia.sql match this. */
 export const roomTopic = (code: string) => `bn-room:${code}`;
 /** BroadcastChannel name of a room (local mode). */
 export const localRoomChannel = (code: string) => `bn-room-${code}`;

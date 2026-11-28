@@ -129,7 +129,7 @@ describe("arcade scores", () => {
   });
 });
 
-/* ---------- 20261127100000_arcade_rooms_trivia.sql ---------- */
+/* ---------- 20261127110000_arcade_rooms_trivia.sql ---------- */
 
 const addQ = (who: string, id: string, extra = "") =>
   as(

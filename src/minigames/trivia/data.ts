@@ -7,7 +7,7 @@ import type { TriviaQuestion, TriviaSettings } from "./types";
 
 /**
  * Admin-managed trivia: extra questions and settings.
- * - Supabase: public.trivia_questions and public.trivia_settings (20261127100000_arcade_rooms_trivia.sql).
+ * - Supabase: public.trivia_questions and public.trivia_settings (20261127110000_arcade_rooms_trivia.sql).
  *   Approved members read, only admins write (RLS); the database checks the same rules as checkTriviaQuestion.
  * - Local mode (no Supabase or `npm run dev:sample`): localStorage "bn-trivia-admin"; the sample "admin" role
  *   (View as, default) can edit, "member" can only read.
