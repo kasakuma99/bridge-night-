@@ -265,7 +265,7 @@ function GameScreen({ def }: { def: MinigameDef }) {
     const el = frame.current;
     if (!el || fs.on) return;
     const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > window.innerHeight * 0.25) el.scrollIntoView({ block: "start", behavior: "auto" });
+    if (top < 56 || top > window.innerHeight * 0.25) el.scrollIntoView({ block: "start", behavior: "auto" });
   };
   // Drop focus after a mouse click, so the games' Space/Enter shortcuts don't press this button again.
   const toggleFs = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -374,7 +374,7 @@ function Leaderboard({
               </span>
               <span className="arc-lb-name">{r.name}</span>
               <span className="arc-lb-score" title={new Date(r.at).toLocaleString()}>
-                {r.score.toLocaleString()}
+                {board.format ? board.format(r.score) : r.score.toLocaleString()}
                 {board.scoreLabel && <small> {board.scoreLabel}</small>}
               </span>
             </li>

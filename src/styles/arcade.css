@@ -204,7 +204,7 @@
 .arc {
   --arc-right: #a6c95a;
   --color-bg: #000;
-  /* VT323 has one weight: never fake a bold one */
+  /* the heading font is one weight (src/styles/fonts.css): never fake a bold one */
   font-synthesis: none;
 }
 .arc .arc-cg-spin { border-radius: 50%; }
@@ -237,9 +237,9 @@
 .k-gamebox { min-width: 0; }
 .arc .arc-frame { background: #000; border: 1px solid; border-color: var(--k-sunken); }
 .arc .arc-frame::backdrop { background: #000; }
-.arc .arc-frame { min-height: clamp(400px, calc(100dvh - 120px), 760px); scroll-margin-top: 8px; font-size: 15.5px; line-height: 1.55; }
+.arc .arc-frame { min-height: clamp(400px, calc(100dvh - 120px), 760px); scroll-margin-top: 60px; font-size: 15.5px; line-height: 1.55; } /* scroll margin: clear of the sticky tab bar (kit.css .k-tabs) */
 
-.arc-lb { position: sticky; top: 12px; }
+.arc-lb { position: sticky; top: 60px; }
 .k-lbtabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 8px; }
 .k-lbtabs button { flex: 1 1 auto; padding: 1px 6px; border: 1px solid; border-color: var(--k-raised); background: var(--k-olive); color: var(--k-text); font: 11px var(--k-body); cursor: pointer; }
 .k-lbtabs button:hover { background: var(--k-olive-light); }

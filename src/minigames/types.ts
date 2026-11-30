@@ -22,6 +22,8 @@ export interface Board {
   scoreLabel: string;
   /** true for times (lower wins). */
   lowerIsBetter?: boolean;
+  /** How a score is shown (e.g. a time as 1:23.456). Default: the number with thousands separators. */
+  format?: (score: number) => string;
 }
 
 export interface MinigameProps {
