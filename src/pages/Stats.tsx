@@ -3,7 +3,7 @@ import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useData } from "../data/context";
 import { AugmentLabel, Avatar, ChampAvatar, Empty } from "../components/ui";
-import { StatsFilter, TimeFilter, useStatsFilter } from "../components/stats/StatsFilter";
+import { StatsFilter, useStatsFilter } from "../components/stats/StatsFilter";
 import { POINTS_NAME, fmtPoints } from "../lib/features";
 import {
   board,
@@ -135,7 +135,6 @@ export default function Stats() {
   function renderBoard() {
     return (
       <>
-      <TimeFilter f={f} set={set} />
 
       <section className="panel" aria-labelledby="lb-h">
         <div className="ph">

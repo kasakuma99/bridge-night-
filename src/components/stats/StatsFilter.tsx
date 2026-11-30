@@ -27,7 +27,7 @@ export function useStatsFilter(alwaysChosen = false) {
   return { f, chosen, set, query };
 }
 
-/** Always shown: find a player, or pick a mode. */
+/** Always shown: find a player, or pick a mode; the time once a mode is chosen (always on a player page). */
 export function StatsFilter({ f, chosen, set, query }: { f: Filter; chosen: boolean; set: (x: Partial<Filter>) => void; query: string }) {
   const { active } = useData();
   const nav = useNavigate();
@@ -85,38 +85,33 @@ export function StatsFilter({ f, chosen, set, query }: { f: Filter; chosen: bool
           </ul>
         )}
       </div>
-      <div className="sf-row">
-        <span className="sf-l" id={`${id}-m`}>
-          Mode
-        </span>
-        <div className="seg" role="group" aria-labelledby={`${id}-m`}>
-          {MODES.map((m) => (
-            <button key={m} type="button" aria-pressed={chosen && f.mode === m} onClick={() => set({ mode: m })}>
-              {modeLabel(m)}
-            </button>
-          ))}
+      <div className="sf-opts">
+        <div className="sf-row">
+          <span className="sf-l" id={`${id}-m`}>
+            Mode
+          </span>
+          <div className="seg" role="group" aria-labelledby={`${id}-m`}>
+            {MODES.map((m) => (
+              <button key={m} type="button" aria-pressed={chosen && f.mode === m} onClick={() => set({ mode: m })}>
+                {modeLabel(m)}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** The time, in a card of its own. Shown once a mode or a player is chosen. */
-export function TimeFilter({ f, set }: { f: Filter; set: (x: Partial<Filter>) => void }) {
-  const id = useId();
-  return (
-    <div className="sf sf-time panel">
-      <div className="sf-row">
-        <span className="sf-l" id={id}>
-          Time
-        </span>
-        <div className="seg" role="group" aria-labelledby={id}>
-          {PERIODS.map((p) => (
-            <button key={p} type="button" aria-pressed={f.period === p} onClick={() => set({ period: p })}>
-              {periodLabel(p)}
-            </button>
-          ))}
-        </div>
+        {chosen && (
+          <div className="sf-row">
+            <span className="sf-l" id={`${id}-t`}>
+              Time
+            </span>
+            <div className="seg" role="group" aria-labelledby={`${id}-t`}>
+              {PERIODS.map((p) => (
+                <button key={p} type="button" aria-pressed={f.period === p} onClick={() => set({ period: p })}>
+                  {periodLabel(p)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

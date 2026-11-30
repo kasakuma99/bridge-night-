@@ -1,6 +1,6 @@
 /* Old Steam UI kit (lenny-ui-kit): the window, tabs, sidebar, lists and XP taskbar that frame every page.
    Rules (UI-KIT.md): only the kit tokens (in index.css), square corners (only the taskbar is rounded), no gradients
-   except the taskbar, no glows, blur or hover motion, VT323 for headings, 11px Tahoma for text, etched lines between
+   except the taskbar, no glows, blur or hover motion, the heading font for headings, 11px Tahoma for text, etched lines between
    sections, at most one .k-box ("window") per page for the special thing.
    Layout.tsx draws the chrome; pages use the k- primitives below or the restyled shared classes in index.css.
    Unlayered on purpose, like stats.css. */

@@ -3,7 +3,7 @@
 /* ============ Design tokens: the old Steam UI kit (lenny-ui-kit, see src/styles/kit.css) ============
    Colours: olive window on a flat black page, bevels from a light and a dark edge, one yellow-olive accent.
    Team Blue + Team Red stay (the site needs them) but are toned to sit on olive.
-   Type: Tahoma 11px for text, VT323 for headings and big numbers. Three sizes: 10 / 11 / 30 (h1 and timers excepted).
+   Type: Tahoma 11px for text, Chakra Petch (src/styles/fonts.css) for headings and big numbers. Three sizes: 10 / 11 / 30 (h1 and timers excepted).
    Corners: square. Only the XP taskbar is rounded. */
 @theme {
   --color-bg: #000;
@@ -22,7 +22,7 @@
   --color-red: #e07a64;
   --color-gold: #c4b550;
 
-  --font-disp: "VT323", "Courier New", monospace;
+  --font-disp: "BN Head", "Trebuchet MS", sans-serif;
   --font-text: Tahoma, Verdana, sans-serif;
 
   --text-xs: 10px;
@@ -55,7 +55,7 @@
   --k-accent: #c4b550;      /* headings, dates, labels */
   --k-select: #958831;      /* selected row, text selection */
   --k-body: Tahoma, Verdana, sans-serif;
-  --k-head: "VT323", "Courier New", monospace;
+  --k-head: "BN Head", "Trebuchet MS", sans-serif;
   --k-small: 10px;
   --k-base: 11px;
   --k-big: 30px;

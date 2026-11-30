@@ -1,5 +1,5 @@
 /* The roomy layout: the UI kit window with more room to breathe and a modern touch.
-   Kept from the kit: the window + title bar, tabs, VT323 headings, square corners, a faint bevel, the XP taskbar.
+   Kept from the kit: the window + title bar, tabs, the heading font, square corners, a faint bevel, the XP taskbar.
    Added: bigger text + spacing everywhere, monospace capital labels, outlined tabs, a fading divider line, and an
    accent outline on what is active.
    Used by every theme except "Steam classic" (src/lib/palette.ts sets <html data-look="roomy">); the colours come
@@ -7,7 +7,7 @@
 
 /* layout tokens; the colours follow the theme */
 :root[data-look="roomy"] {
-  --k-mono: "Courier New", "Lucida Console", Monaco, monospace;
+  --k-mono: "BN Mono", "Consolas", "Courier New", monospace;
   --k-tint: color-mix(in srgb, var(--k-accent) 12%, transparent);
   --k-rowline: color-mix(in srgb, var(--k-olive-light) 60%, transparent);
   --k-inputbg: color-mix(in srgb, var(--k-olive-dark) 85%, #000);
@@ -32,7 +32,7 @@
   border-color: var(--k-hi);
   box-shadow: 0 0 0 1px #000, 4px 4px 0 rgba(0, 0, 0, .35);
 }
-[data-look="roomy"] .k-title { padding: 6px 12px; font-family: var(--k-mono); letter-spacing: .2em; color: var(--k-dim); border-bottom: 1px solid var(--k-lo); }
+[data-look="roomy"] .k-title { padding: 6px 12px; font-family: var(--k-mono); letter-spacing: .14em; color: var(--k-dim); border-bottom: 1px solid var(--k-lo); }
 [data-look="roomy"] .k-inner { padding: 18px 44px 44px; }
 
 /* ---------- type ---------- */
@@ -41,7 +41,7 @@
 [data-look="roomy"] .ptable th, [data-look="roomy"] .gt thead th, [data-look="roomy"] .k-list th {
   font-family: var(--k-mono);
   font-weight: bold;
-  letter-spacing: .16em;
+  letter-spacing: .08em;
   text-transform: uppercase;
   color: var(--k-accent);
 }

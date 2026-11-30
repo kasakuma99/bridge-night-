@@ -1,8 +1,8 @@
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-// Headings: VT323 (the UI kit). Text is Tahoma / Verdana from the system.
-import "@fontsource/vt323/400.css";
+// Headings: Chakra Petch, labels: JetBrains Mono (src/styles/fonts.css). Text is Tahoma / Verdana from the system.
+import "./styles/fonts.css";
 import "./index.css";
 import { AuthProvider, DataProvider, DDragonProvider, PrefsProvider } from "./data/context";
 import { ConfirmProvider, ToastProvider } from "./components/ui";
