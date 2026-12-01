@@ -1,4 +1,5 @@
-/* Bridge Rally: setup screen and solo races. The race itself is ./Race.tsx, Versus is ./Versus.tsx, the rules ./logic.ts. */
+/* Speedington City: setup screen and solo races. The race itself is ./Race.tsx, Versus is ./Versus.tsx,
+   Hot Seat (online turns on a track built for you) is ./HotSeat.tsx, the rules ./logic.ts. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flag, RotateCcw, Settings2, Trophy } from "lucide-react";
 import type { MinigameProps } from "../types";
@@ -8,6 +9,7 @@ import { LAP_CHOICES, LapPicker, TrackPicker, ghostKey, loadGhost, type Setup } 
 import { Race } from "./Race";
 import { TRACK_DEFS, boardOf, getTrack, isTrackId } from "./tracks";
 import { VersusHost, VersusPlayer, hostRoomSaved } from "./Versus";
+import { HotSeatHost } from "./HotSeat";
 import "./rally.css";
 
 const SETUP_KEY = "bn-rally-setup";
@@ -18,7 +20,7 @@ function loadSetup(): Setup {
     const v = JSON.parse(readLocal(SETUP_KEY) ?? "null") as Partial<Setup> | null;
     if (!v) return d;
     return {
-      mode: v.mode === "versus" ? "versus" : "solo",
+      mode: v.mode === "versus" || v.mode === "hotseat" ? v.mode : "solo",
       track: isTrackId(v.track) ? v.track : d.track,
       laps: LAP_CHOICES.includes(v.laps as number) ? (v.laps as number) : d.laps,
       ghost: v.ghost !== false,
@@ -38,18 +40,19 @@ interface Result {
   before: number | null;
 }
 
-type View = { k: "setup" } | { k: "solo"; track: TrackId; laps: number; round: number } | { k: "done"; r: Result } | { k: "host" } | { k: "join"; code: string };
+type View = { k: "setup" } | { k: "solo"; track: TrackId; laps: number; round: number } | { k: "done"; r: Result } | { k: "host" } | { k: "join"; code: string } | { k: "hotseat" };
 
-export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: MinigameProps) {
+export default function SpeedingtonCity({ onScore, onExit, onPlay, joinCode }: MinigameProps) {
   const [setup, setSetup] = useState(loadSetup);
-  const [view, setView] = useState<View>(() => (joinCode ? { k: "join", code: joinCode } : hostRoomSaved() ? { k: "host" } : { k: "setup" }));
+  // a room this tab hosts survives a reload (Versus or Hot Seat, whichever you had picked)
+  const [view, setView] = useState<View>(() => (joinCode ? { k: "join", code: joinCode } : hostRoomSaved() ? (setup.mode === "hotseat" ? { k: "hotseat" } : { k: "host" }) : { k: "setup" }));
   useEffect(() => writeLocal(SETUP_KEY, JSON.stringify(setup)), [setup]);
 
   const onPlayRef = useRef(onPlay);
   useEffect(() => {
     onPlayRef.current = onPlay;
   });
-  const playKey = view.k === "solo" ? `solo-${view.round}` : view.k === "host" || view.k === "join" ? view.k : "";
+  const playKey = view.k === "solo" ? `solo-${view.round}` : view.k === "host" || view.k === "join" || view.k === "hotseat" ? view.k : "";
   useEffect(() => {
     if (playKey) onPlayRef.current?.();
   }, [playKey]);
@@ -68,6 +71,7 @@ export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: Minig
   const start = (s: Setup) => {
     setSetup(s);
     if (s.mode === "solo") startSolo(s.track, s.laps);
+    else if (s.mode === "hotseat") setView({ k: "hotseat" });
     else setView({ k: "host" });
   };
   const toSetup = () => setView({ k: "setup" });
@@ -94,6 +98,8 @@ export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: Minig
         return <VersusHost setup={setup} onSetup={(s) => setSetup(s)} onLeave={toSetup} onPlay={() => onPlayRef.current?.()} />;
       case "join":
         return <VersusPlayer code={view.code} onLeave={onExit} />;
+      case "hotseat":
+        return <HotSeatHost onLeave={toSetup} onPlay={() => onPlayRef.current?.()} />;
       default:
         return <SetupScreen setup={setup} onStart={start} onExit={onExit} />;
     }
@@ -161,25 +167,26 @@ function SoloResult({ r, onAgain, onSetup, onExit }: { r: Result; onAgain: () =>
 function SetupScreen({ setup, onStart, onExit }: { setup: Setup; onStart: (s: Setup) => void; onExit: () => void }) {
   const [s, setS] = useState(setup);
   const solo = s.mode === "solo";
+  const hot = s.mode === "hotseat";
   return (
     <div className="arc-stage arc-rl-card arc-rl-setup">
-      <h2 className="arc-rl-title">Bridge Rally</h2>
-      <p className="sub">
-        Low-poly, flat out. Hit the blue pads for a burst of speed. Solo: set a time and race your own ghost. Versus: everyone in the room races at once, and you can bump each other.
-      </p>
+      <h2 className="arc-rl-title">Speedington City</h2>
       <div className="arc-rl-modes" role="radiogroup" aria-label="Mode">
         <button type="button" role="radio" aria-checked={solo} onClick={() => setS({ ...s, mode: "solo" })}>
-          <b>Solo</b> Time trial for the leaderboard
+          <b>Solo</b> Time trial
         </button>
-        <button type="button" role="radio" aria-checked={!solo} onClick={() => setS({ ...s, mode: "versus" })}>
-          <b>Versus</b> A live race with friends
+        <button type="button" role="radio" aria-checked={s.mode === "versus"} onClick={() => setS({ ...s, mode: "versus" })}>
+          <b>Versus</b> Race live
+        </button>
+        <button type="button" role="radio" aria-checked={hot} onClick={() => setS({ ...s, mode: "hotseat" })}>
+          <b>Hot Seat</b> Take turns, with fuel
         </button>
       </div>
-      <TrackPicker value={s.track} onPick={(track) => setS({ ...s, track })} showBest laps={s.laps} />
-      <LapPicker value={s.laps} onPick={(laps) => setS({ ...s, laps })} />
+      {!hot && <TrackPicker value={s.track} onPick={(track) => setS({ ...s, track })} showBest laps={s.laps} />}
+      {!hot && <LapPicker value={s.laps} onPick={(laps) => setS({ ...s, laps })} />}
       {solo && (
         <label className="arc-rl-check">
-          <input type="checkbox" checked={s.ghost} onChange={(e) => setS({ ...s, ghost: e.target.checked })} /> Race against my ghost (my best run on this track and lap count)
+          <input type="checkbox" checked={s.ghost} onChange={(e) => setS({ ...s, ghost: e.target.checked })} /> Race my ghost
         </label>
       )}
       <div className="arc-rl-row">
@@ -190,7 +197,6 @@ function SetupScreen({ setup, onStart, onExit }: { setup: Setup; onStart: (s: Se
           Back
         </button>
       </div>
-      <p className="arc-rl-note">Keyboard, or the buttons on screen on a phone. Solo times go on the leaderboard, one for each track and lap count. Versus races don't.</p>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-/* Bridge Rally. The race screen is 16:9 like Chum's Revenge; the cards around it use the site's tokens. */
+/* Speedington City. The race screen is 16:9 like Chum's Revenge; the cards around it use the site's tokens. */
 .arc-rl-root { display: flex; flex: 1; flex-direction: column; width: 100%; }
 .arc-rl { justify-content: flex-start; gap: 10px; }
 .arc-rl-screen { position: relative; width: min(100%, calc((100cqh - 60px) * 16 / 9)); max-width: 1280px; aspect-ratio: 16 / 9; margin: 0 auto; background: #000; border: 1px solid var(--color-line2); overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -14,9 +14,11 @@
 .arc-rl-time { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: grid; justify-items: center; font-size: 1.9em; line-height: 1.05; }
 .arc-rl-time small { font-size: .45em; opacity: .85; }
 .arc-rl-time small.ahead { color: #6fe39a; opacity: 1; }
+.arc-rl-time small.arc-rl-beat { color: #ffc66b; opacity: 1; }
 .arc-rl-time small.behind { color: #ff8f7a; opacity: 1; }
 .arc-rl-speed { position: absolute; right: 14px; bottom: 10px; display: grid; justify-items: end; font-size: 2.6em; line-height: 1; }
 .arc-rl-speed small { font-size: .3em; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.arc-rl-speed.is-drift { color: #ffc66b; }
 .arc-rl-speed.is-boost { color: #5fe0ff; text-shadow: 0 0 10px rgba(95, 224, 255, .7); }
 .arc-rl-map { position: absolute; right: 10px; top: 10px; width: clamp(72px, 14cqi, 150px); height: auto; background: rgba(0, 0, 0, .35); }
 .arc-rl-map path { fill: none; stroke: rgba(255, 255, 255, .85); stroke-width: 3; stroke-linejoin: round; }
@@ -75,7 +77,8 @@
 .arc-rl-check { display: inline-flex; align-items: center; gap: 8px; color: var(--color-ink); font-size: 14px; cursor: pointer; }
 .arc-rl-check input { width: 16px; height: 16px; accent-color: var(--k-accent, #c4b550); }
 
-.arc-rl-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.arc-rl-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+.arc-rl-modes button { flex-direction: column; align-items: flex-start; gap: 2px; }
 .arc-rl-modes button, .arc-rl-track { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--color-line2); background: var(--color-s2); color: var(--color-mute); font-size: 14px; text-align: left; cursor: pointer; }
 .arc-rl-modes b, .arc-rl-track b { color: var(--color-ink); font-size: 15px; }
 .arc-rl-modes button[aria-checked="true"], .arc-rl-track[aria-checked="true"] { border-color: var(--color-ice); background: color-mix(in srgb, var(--color-ice) 12%, var(--color-s2)); }
@@ -111,6 +114,53 @@
 
 @media (max-width: 560px) {
   .arc-rl-modes { grid-template-columns: 1fr; }
+  .arc-rl-modes button { flex-direction: row; }
   .arc-rl-board li { grid-template-columns: 24px minmax(0, 1fr) auto; }
   .arc-rl-board .gap { display: none; }
 }
+
+/* Hot Seat: the fuel gauge, the end of a run */
+.arc-rl-fuel { position: absolute; left: 12px; bottom: 12px; display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 8px; }
+.arc-rl-fuel svg { width: 1.2em; height: 1.2em; }
+.arc-rl-fuelbar { display: block; width: clamp(80px, 16cqi, 200px); height: .7em; border: 1px solid rgba(255, 255, 255, .8); background: rgba(0, 0, 0, .45); }
+.arc-rl-fuelbar span { display: block; height: 100%; background: #6fe39a; transition: width .1s linear; }
+.arc-rl-fuel.is-low .arc-rl-fuelbar span { background: #ffc66b; }
+.arc-rl-fuel.is-empty { color: #ff8f7a; }
+.arc-rl-fuel small { grid-column: 1 / -1; font-size: .75em; opacity: .9; }
+.arc-rl-runend { display: grid; place-content: center; justify-items: center; gap: 6px; }
+.arc-rl-runend small { font-size: .3em; color: #fff; }
+.arc-rl-runend .arc-rl-k { font-size: .2em; }
+@media (pointer: coarse) { .arc-rl-pad.is-retry { width: calc(var(--rl-pad) * .7); } }
+
+/* Hot Seat: the track builder (map left, options right, every row lined up) */
+.arc-rl-gen { display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px; border: 1px solid var(--color-line2); background: var(--color-s1); }
+.arc-rl-genmap { flex: none; width: 160px; height: auto; }
+.arc-rl-genmap path { stroke-width: 5; }
+.arc-rl-genmap circle.fin { fill: var(--color-red, #eb5757); }
+.arc-rl-gen-opts { display: grid; align-content: center; justify-items: start; gap: 8px; min-width: 0; }
+.arc-rl-gen-name { color: var(--color-ink); font: 20px var(--font-disp); }
+.arc-rl-facts { display: inline-flex; gap: 14px; color: var(--color-mute); font-size: 13px; }
+.arc-rl-facts span { display: inline-flex; align-items: center; gap: 4px; }
+.arc-rl-facts svg { width: 14px; height: 14px; }
+.arc-rl-gen-opts .arc-rl-laps-pick { flex-wrap: wrap; font-size: 13px; }
+.arc-rl-gen-opts .arc-rl-laps-pick span { width: 4.5em; }
+.arc-rl-gen-opts .arc-rl-laps-pick button { min-width: 72px; padding: 0 8px; font-size: 14px; }
+.arc-rl-gen .btn { font-size: 13px; }
+.arc-rl-gen .btn svg { width: 15px; height: 15px; }
+@media (max-width: 560px) {
+  .arc-rl-gen { flex-direction: column; align-items: stretch; }
+  .arc-rl-genmap { align-self: center; }
+  .arc-rl-gen-opts { justify-items: stretch; }
+  .arc-rl-gen-opts .arc-rl-laps-pick { display: grid; grid-template-columns: 4.5em repeat(3, 1fr); }
+  .arc-rl-gen-opts .arc-rl-laps-pick button { min-width: 0; }
+}
+
+/* Hot Seat online: who is driving, the standings with everyone's fuel */
+.arc-rl-stage { margin: 0; color: var(--color-mute); font-size: 14px; text-align: center; }
+.arc-rl-stage b { color: var(--color-ink); }
+.arc-rl-hsboard li.out { opacity: .55; }
+.arc-rl-hsboard li.driving .name { color: var(--color-ice); }
+.arc-rl-hsboard li { grid-template-columns: 28px minmax(0, 1fr) auto 90px; }
+.arc-rl-fuelmini { display: inline-flex; align-items: center; gap: 4px; }
+.arc-rl-fuelmini svg { width: 13px; height: 13px; }
+.arc-rl-fuelmini .arc-rl-fuelbar { width: 60px; height: 7px; border-color: var(--color-line2); }

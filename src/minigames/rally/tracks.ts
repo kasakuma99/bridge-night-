@@ -5,7 +5,7 @@ import { LAPS, buildTrack, wrap, type Track, type TrackDef, type TrackId } from 
  * tests/rally.test.ts checks that no two parts of a track come close enough for their barriers to touch,
  * and that the test driver gets round. Boost pads go on straights or gentle bends, not right before a hairpin. Board ids: see boardOf() (MUST MATCH the migrations).
  */
-export const TRACK_DEFS: TrackDef[] = [
+export const TRACK_DEFS: (TrackDef & { id: TrackId })[] = [
   {
     id: "meadow",
     name: "Meadow Loop",
@@ -97,6 +97,11 @@ export function trackPath(t: Track, size: number, pad = 6): { d: string; map: (x
   for (let i = 0; i < t.n; i += 4) {
     const [px, py] = map(t.xs[wrap(i, t.n)], t.zs[wrap(i, t.n)]);
     d += (i ? "L" : "M") + px.toFixed(1) + " " + py.toFixed(1);
+  }
+  if (!t.closed) {
+    // an open track: run on to its very end, and don't join it up
+    const [px, py] = map(t.xs[t.n - 1], t.zs[t.n - 1]);
+    return { d: d + "L" + px.toFixed(1) + " " + py.toFixed(1), map };
   }
   return { d: d + "Z", map };
 }

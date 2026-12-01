@@ -244,6 +244,10 @@
 .k-lbtabs button { flex: 1 1 auto; padding: 1px 6px; border: 1px solid; border-color: var(--k-raised); background: var(--k-olive); color: var(--k-text); font: 11px var(--k-body); cursor: pointer; }
 .k-lbtabs button:hover { background: var(--k-olive-light); }
 .k-lbtabs button[aria-pressed="true"] { border-color: var(--k-sunken); background: var(--k-olive-dark); color: var(--k-accent); }
+/* two-level picker (Board.group): big buttons for the group, a row of small ones under it */
+.k-lbtabs.big { margin-bottom: 4px; }
+.k-lbtabs.big button { flex: 1 1 0; padding: 5px 6px; font-size: 13px; font-weight: bold; }
+.k-lbtabs.sub button { flex: 1 1 0; padding: 0 6px; font-size: 10.5px; }
 .arc-lb-skel { display: grid; gap: 4px; }
 .arc-lb-list { list-style: none; margin: 0; padding: 0; }
 .arc-lb-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 3px 0; }

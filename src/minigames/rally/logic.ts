@@ -1,4 +1,4 @@
-/* Bridge Rally: the rules. Pure functions only (tested in tests/rally.test.ts): the track, the car, laps, ghosts, Versus.
+/* Speedington City: the rules. Pure functions only (tested in tests/rally.test.ts): the track, the car, laps, ghosts, Versus.
    World units are metres, seen from above as (x, z); heading h = 0 drives towards +z, the car's forward is (sin h, cos h).
    The 3D view is ./scene.ts, the screens are ./Game.tsx and ./Versus.tsx. */
 import type { RoomPlayer } from "../room/types";
@@ -12,16 +12,22 @@ export interface Theme {
   fog: number;
   ground: number;
   road: number;
-  /** "trees" for the meadow, "rocks" for the canyon. */
-  props: "trees" | "rocks";
+  /** "trees" for the meadow, "rocks" for the canyon, "city" for blocks of buildings. */
+  props: "trees" | "rocks" | "city";
 }
 
 export interface TrackDef {
-  id: TrackId;
+  /** A fixed track's TrackId, or "gen-<code>" for a generated one (./gen.ts). */
+  id: string;
   name: string;
   blurb: string;
-  /** Control points of the closed loop, in driving order. The start line is at the first one. */
+  /** Control points in driving order. A loop starts at the first one; an open track (sprint) starts at the second
+   *  and finishes at the second to last (the first and last are the road behind the start and after the finish). */
   points: [number, number][];
+  /** A sprint from a start to a finish instead of a closed loop. */
+  open?: boolean;
+  /** Seed for the scenery. */
+  seed?: number;
   /** Boost pads: [metres after the start line, metres from the centre line (+ = left)]. */
   pads?: [number, number][];
   theme: Theme;
@@ -38,7 +44,12 @@ export interface Track {
   /** Distance along the line at each sample. */
   s: Float64Array;
   n: number;
-  /** One lap, metres. */
+  /** A loop (the last sample joins the first). Open tracks end in a barrier at both ends. */
+  closed: boolean;
+  /** Samples of the start and finish lines (a loop: both 0). */
+  start: number;
+  finish: number;
+  /** One lap, or start to finish on an open track, metres. */
   length: number;
   /** Boost pads (from def.pads). */
   pads: Pad[];
@@ -74,12 +85,18 @@ export const BOOST = {
 
 /* ---------- centripetal Catmull-Rom through the points ---------- */
 
-function catmull(points: readonly [number, number][], perSeg: number): [number, number][] {
+function catmull(points: readonly [number, number][], perSeg: number, open = false): [number, number][] {
   const n = points.length;
   const out: [number, number][] = [];
-  const P = (i: number) => points[((i % n) + n) % n];
+  // open: the line runs from the first point to the last, the ends mirrored so it leaves them straight
+  const P = (i: number): [number, number] => {
+    if (!open) return points[((i % n) + n) % n];
+    if (i < 0) return [2 * points[0][0] - points[1][0], 2 * points[0][1] - points[1][1]];
+    if (i >= n) return [2 * points[n - 1][0] - points[n - 2][0], 2 * points[n - 1][1] - points[n - 2][1]];
+    return points[i];
+  };
   const knot = (t: number, a: [number, number], b: [number, number]) => t + Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1]));
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < (open ? n - 1 : n); i++) {
     const p0 = P(i - 1);
     const p1 = P(i);
     const p2 = P(i + 1);
@@ -102,28 +119,32 @@ function catmull(points: readonly [number, number][], perSeg: number): [number, 
       out.push(pt);
     }
   }
+  if (open) out.push([points[n - 1][0], points[n - 1][1]]);
   return out;
 }
 
 /** The centre line, resampled every SAMPLE_STEP metres. */
 export function buildTrack(def: TrackDef): Track {
-  const dense = catmull(def.points, 80);
-  // cumulative length of the dense line (closed)
+  const open = !!def.open;
+  const dense = catmull(def.points, 80, open);
+  // cumulative length of the dense line (a loop joins the last point to the first)
   const cum = [0];
-  for (let i = 1; i <= dense.length; i++) {
+  const segs = open ? dense.length - 1 : dense.length;
+  for (let i = 1; i <= segs; i++) {
     const a = dense[i - 1];
     const b = dense[i % dense.length];
     cum.push(cum[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
-  const total = cum[dense.length];
-  const n = Math.max(16, Math.round(total / SAMPLE_STEP));
+  const total = cum[segs];
+  // open: a sample at both ends
+  const n = Math.max(16, Math.round(total / SAMPLE_STEP) + (open ? 1 : 0));
   const xs = new Float64Array(n);
   const zs = new Float64Array(n);
   const s = new Float64Array(n);
   let j = 0;
   for (let i = 0; i < n; i++) {
-    const want = (i * total) / n;
-    while (cum[j + 1] < want) j++;
+    const want = (i * total) / (open ? n - 1 : n);
+    while (j < segs - 1 && cum[j + 1] < want) j++;
     const f = (want - cum[j]) / (cum[j + 1] - cum[j] || 1);
     const a = dense[j];
     const b = dense[(j + 1) % dense.length];
@@ -134,26 +155,34 @@ export function buildTrack(def: TrackDef): Track {
   const tx = new Float64Array(n);
   const tz = new Float64Array(n);
   for (let i = 0; i < n; i++) {
-    const a = (i - 1 + n) % n;
-    const b = (i + 1) % n;
+    const a = open ? Math.max(0, i - 1) : (i - 1 + n) % n;
+    const b = open ? Math.min(n - 1, i + 1) : (i + 1) % n;
     const dx = xs[b] - xs[a];
     const dz = zs[b] - zs[a];
     const l = Math.hypot(dx, dz) || 1;
     tx[i] = dx / l;
     tz[i] = dz / l;
   }
-  const t: Track = { def, xs, zs, tx, tz, s, n, length: total, pads: [] };
+  const t: Track = { def, xs, zs, tx, tz, s, n, closed: !open, start: 0, finish: 0, length: total, pads: [] };
+  if (open) {
+    const p = def.points;
+    t.start = nearest(t, p[1][0], p[1][1]);
+    t.finish = nearest(t, p[p.length - 2][0], p[p.length - 2][1]);
+    t.length = s[t.finish] - s[t.start];
+  }
   t.pads = placePads(t);
   return t;
 }
 
-/** The boost pads of a track, from its def (metres along the lap -> nearest sample). */
+/** The boost pads of a track, from its def (metres after the start line -> nearest sample). */
 export function placePads(t: Track): Pad[] {
-  return (t.def.pads ?? []).map(([m, lat]) => ({ i: wrap(Math.round(m / SAMPLE_STEP), t.n), lat }));
+  return (t.def.pads ?? []).map(([m, lat]) => ({ i: at(t, t.start + Math.round(m / SAMPLE_STEP)), lat }));
 }
 
 /** Wrap a sample index into 0..n-1. */
 export const wrap = (i: number, n: number) => ((i % n) + n) % n;
+/** A sample index on the track: wrapped round a loop, held at the ends of an open track. */
+export const at = (t: Track, i: number) => (t.closed ? wrap(i, t.n) : Math.max(0, Math.min(t.n - 1, i)));
 
 /** The nearest centre sample, looking `window` samples around `hint` (or everywhere when hint < 0). */
 export function nearest(t: Track, x: number, z: number, hint = -1, window = 40): number {
@@ -162,7 +191,7 @@ export function nearest(t: Track, x: number, z: number, hint = -1, window = 40):
   const from = hint < 0 ? 0 : hint - window;
   const to = hint < 0 ? t.n - 1 : hint + window;
   for (let k = from; k <= to; k++) {
-    const i = wrap(k, t.n);
+    const i = at(t, k);
     const dx = x - t.xs[i];
     const dz = z - t.zs[i];
     const d = dx * dx + dz * dz;
@@ -184,7 +213,7 @@ export const headingAt = (t: Track, i: number) => Math.atan2(t.tx[i], t.tz[i]);
 
 /** Curvature-ish: how much the line turns over the next `ahead` metres (radians). */
 export function turnAhead(t: Track, i: number, ahead: number): number {
-  const j = wrap(i + Math.round(ahead / SAMPLE_STEP), t.n);
+  const j = at(t, i + Math.round(ahead / SAMPLE_STEP));
   const a = Math.atan2(t.tx[i], t.tz[i]);
   const b = Math.atan2(t.tx[j], t.tz[j]);
   return Math.abs(angleDiff(b, a));
@@ -204,7 +233,7 @@ export interface Input {
   brake: boolean;
   left: boolean;
   right: boolean;
-  /** Handbrake: less grip, for drifting round hairpins. */
+  /** Drift button: steer hard at speed and press it (or tap the brake) to throw the car into a drift. */
   drift: boolean;
 }
 export const NO_INPUT: Input = { gas: false, brake: false, left: false, right: false, drift: false };
@@ -236,8 +265,19 @@ export interface Car {
   wrongT: number;
   /** Seconds of boost left (from a pad). */
   boost: number;
+  /** Sliding sideways in a drift; driftDir is the way it turns (1 = left, -1 = right). */
+  drift: boolean;
+  driftDir: number;
+  /** Seconds into the current drift. */
+  driftT: number;
 }
 
+/**
+ * The car. Handles like a canyon racer: lots of grip, but at speed it can't turn tightly, so it runs wide in a
+ * hairpin. Steer hard and tap the brake (or press drift) and it swings sideways into a drift that keeps almost all
+ * of its speed and turns much tighter. Hold the steering to hold the drift; let go (or steer the other way) and it
+ * straightens up and grips again.
+ */
 export const CAR = {
   /** Top speed on tarmac, m/s (about 160 km/h). */
   vmax: 44,
@@ -246,13 +286,24 @@ export const CAR = {
   accel: 17,
   brake: 30,
   reverse: 9,
-  /** Turn rate at low and at top speed, rad/s. */
+  /** Turn rate when gripping, at low and at top speed, rad/s. */
   turnLow: 2.3,
-  turnHigh: 1.15,
-  /** How fast sideways slip dies away (1/s): road, grass, handbrake. */
-  grip: 7,
+  turnHigh: 0.95,
+  /** How fast sideways slip dies away when gripping (1/s): road, grass. */
+  grip: 8,
   gripGrass: 4,
-  gripDrift: 1.6,
+  /** A drift starts above this speed (m/s, about 60 km/h) and ends below 0.6 of it. */
+  driftMin: 17,
+  /** How fast the nose swings round in a drift at full lock (rad/s). */
+  driftTurn: 1.75,
+  /** How fast the car's path follows its nose in a drift (1/s): lower = longer, wider slides. */
+  driftGrip: 3,
+  /** The kick that starts a drift: the nose swings this far (rad) over the first moment. */
+  driftKick: 0.22,
+  /** The most the car slides sideways before it stops swinging further (rad, about 60°). */
+  driftMaxSlip: 1.05,
+  /** Speed lost in a drift: this share per second, times how sideways the car is (sin of the slip angle). */
+  driftDrag: 0.22,
   /** Speed above the top speed (from a boost) bleeds away this slowly on tarmac (1/s), so a boost lasts down a straight. */
   overBleed: 0.12,
   /** On the grass it goes fast. */
@@ -264,12 +315,12 @@ export const CAR = {
 /** A car on the grid: slot 0 is on pole, the others two by two behind it. */
 export function newCar(t: Track, slot = 0): Car {
   const back = 6 + Math.floor(slot / 2) * 7;
-  const i = wrap(-Math.round(back / SAMPLE_STEP), t.n);
+  const i = at(t, t.start - Math.round(back / SAMPLE_STEP));
   const side = slot % 2 === 0 ? 3 : -3;
   // left of the driving direction is (tz, -tx), the same axis lateral() uses
   const x = t.xs[i] + t.tz[i] * side;
   const z = t.zs[i] - t.tx[i] * side;
-  return { x, z, h: headingAt(t, i), vx: 0, vz: 0, steer: 0, idx: i, dist: -back, lap: 0, t: 0, lapStart: 0, laps: [], finished: null, offroad: false, wrongT: 0, boost: 0 };
+  return { x, z, h: headingAt(t, i), vx: 0, vz: 0, steer: 0, idx: i, dist: -back, lap: 0, t: 0, lapStart: 0, laps: [], finished: null, offroad: false, wrongT: 0, boost: 0, drift: false, driftDir: 0, driftT: 0 };
 }
 
 export const speedOf = (c: Car) => Math.hypot(c.vx, c.vz);
@@ -320,21 +371,53 @@ function physics(t: Track, c: Car, inp: Input, dt: number, ev: CarEvent[]) {
 
   const target = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
   c.steer += (target - c.steer) * Math.min(1, dt * 10);
-  // turning costs speed, more the faster you go: straight lines keep it
-  vf -= vf * CAR.turnDrag * Math.abs(c.steer) * Math.min(1, Math.abs(vf) / CAR.vmax) * dt;
-  const sp = Math.abs(vf);
-  const rate = CAR.turnLow + (CAR.turnHigh - CAR.turnLow) * Math.min(1, sp / CAR.vmax);
-  const bite = Math.min(1, sp / 6);
-  c.h += c.steer * rate * bite * Math.sign(vf || 1) * dt * (inp.drift ? 1.35 : 1);
 
-  const grip = inp.drift ? CAR.gripDrift : c.offroad ? CAR.gripGrass : CAR.grip;
-  vl *= Math.exp(-grip * dt);
-  if (inp.drift) vf -= vf * 0.25 * dt;
+  // into a drift: steering hard at speed and a dab of brake (or the drift button)
+  if (!c.drift && (inp.drift || inp.brake) && Math.abs(c.steer) > 0.5 && Math.abs(target) > 0 && vf > CAR.driftMin && !c.offroad) {
+    c.drift = true;
+    c.driftDir = Math.sign(target);
+    c.driftT = 0;
+  }
 
-  const nfx = Math.sin(c.h);
-  const nfz = Math.cos(c.h);
-  c.vx = nfx * vf + nfz * vl;
-  c.vz = nfz * vf - nfx * vl;
+  if (c.drift) {
+    // the path (velocity) and the nose (heading) part ways; the path follows the nose, slowly
+    c.driftT += dt;
+    let sp = Math.hypot(c.vx, c.vz);
+    let path = Math.atan2(c.vx, c.vz);
+    const kick = c.driftT < 0.18 ? (CAR.driftKick / 0.18) * c.driftDir : 0;
+    c.h += (c.steer * CAR.driftTurn + kick) * dt;
+    let slip = angleDiff(c.h, path);
+    if (Math.abs(slip) > CAR.driftMaxSlip) {
+      c.h = path + Math.sign(slip) * CAR.driftMaxSlip;
+      slip = Math.sign(slip) * CAR.driftMaxSlip;
+    }
+    const grip = c.offroad ? CAR.driftGrip * 0.6 : CAR.driftGrip;
+    path += slip * (1 - Math.exp(-grip * dt));
+    // speed: a little lost to the slide, gas pushes along the nose, brake still brakes
+    sp -= sp * CAR.driftDrag * Math.abs(Math.sin(slip)) * dt;
+    if (inp.gas && !inp.brake && sp < vtop) sp += CAR.accel * 0.8 * Math.cos(slip) * (1 - sp / (vtop + 6)) * dt;
+    if (inp.brake && !inp.gas) sp = Math.max(0, sp - CAR.brake * 0.8 * dt);
+    if (!inp.gas) sp -= sp * 0.3 * dt;
+    if (sp > vtop) sp -= (sp - vtop) * (c.offroad ? CAR.overBleedGrass : CAR.overBleed) * dt;
+    c.vx = Math.sin(path) * sp;
+    c.vz = Math.cos(path) * sp;
+    // out of it: straightened up, too slow, or steering the other way
+    if (sp < CAR.driftMin * 0.6 || (c.driftT > 0.25 && Math.abs(slip) < 0.05) || (c.driftT > 0.1 && target === -c.driftDir && Math.abs(slip) < 0.3)) c.drift = false;
+  } else {
+    // turning costs speed, more the faster you go: straight lines keep it
+    vf -= vf * CAR.turnDrag * Math.abs(c.steer) * Math.min(1, Math.abs(vf) / CAR.vmax) * dt;
+    const sp = Math.abs(vf);
+    const rate = CAR.turnLow + (CAR.turnHigh - CAR.turnLow) * Math.min(1, sp / CAR.vmax);
+    const bite = Math.min(1, sp / 6);
+    c.h += c.steer * rate * bite * Math.sign(vf || 1) * dt;
+
+    vl *= Math.exp(-(c.offroad ? CAR.gripGrass : CAR.grip) * dt);
+
+    const nfx = Math.sin(c.h);
+    const nfz = Math.cos(c.h);
+    c.vx = nfx * vf + nfz * vl;
+    c.vz = nfz * vf - nfx * vl;
+  }
   c.x += c.vx * dt;
   c.z += c.vz * dt;
 
@@ -352,18 +435,41 @@ function physics(t: Track, c: Car, inp: Input, dt: number, ev: CarEvent[]) {
     if (vn > 0) {
       c.vx -= ax * vn * 1.4;
       c.vz -= az * vn * 1.4;
-      if (vn > 5) ev.push("wall");
+      if (vn > 5) {
+        ev.push("wall");
+        c.drift = false;
+      }
     }
     c.vx *= 1 - 1.5 * dt;
     c.vz *= 1 - 1.5 * dt;
+  }
+  // an open track ends in a barrier across the road, behind the start and after the finish
+  if (!t.closed && (i === 0 || i === t.n - 1)) {
+    const sign = i === 0 ? -1 : 1;
+    const ax = t.tx[i] * sign;
+    const az = t.tz[i] * sign;
+    const over = (c.x - t.xs[i]) * ax + (c.z - t.zs[i]) * az;
+    if (over > 0) {
+      c.x -= ax * over;
+      c.z -= az * over;
+      const vn = c.vx * ax + c.vz * az;
+      if (vn > 0) {
+        c.vx -= ax * vn * 1.4;
+        c.vz -= az * vn * 1.4;
+        if (vn > 5) ev.push("wall");
+      }
+      c.drift = false;
+    }
   }
 }
 
 function progress(t: Track, c: Car, laps: number, ev: CarEvent[]) {
   const i = nearest(t, c.x, c.z, c.idx, 12);
   let ds = t.s[i] - t.s[c.idx];
-  if (ds > t.length / 2) ds -= t.length;
-  if (ds < -t.length / 2) ds += t.length;
+  if (t.closed) {
+    if (ds > t.length / 2) ds -= t.length;
+    if (ds < -t.length / 2) ds += t.length;
+  }
   c.dist += ds;
   c.idx = i;
 
@@ -372,8 +478,8 @@ function progress(t: Track, c: Car, laps: number, ev: CarEvent[]) {
     const l = lateral(t, i, c.x, c.z);
     for (const p of t.pads) {
       let d = i - p.i;
-      if (d > t.n / 2) d -= t.n;
-      if (d < -t.n / 2) d += t.n;
+      if (t.closed && d > t.n / 2) d -= t.n;
+      if (t.closed && d < -t.n / 2) d += t.n;
       if (Math.abs(d * SAMPLE_STEP) <= PAD.halfLen && Math.abs(l - p.lat) <= PAD.halfWidth) {
         c.boost = BOOST.time;
         ev.push("boost");
@@ -409,6 +515,7 @@ export function respawn(t: Track, c: Car) {
   c.steer = 0;
   c.wrongT = 0;
   c.boost = 0;
+  c.drift = false;
 }
 
 /* ---------- cars bumping into each other (Versus) ---------- */
@@ -461,7 +568,7 @@ export function collide(c: Car, o: Body): number {
 /** A simple driver (tests, and the attract view): aims down the line and slows for corners. */
 export function botInput(t: Track, c: Car, skill = 1): Input {
   const sp = speedOf(c);
-  const look = wrap(c.idx + Math.round((8 + sp * 0.35) / SAMPLE_STEP), t.n);
+  const look = at(t, c.idx + Math.round((8 + sp * 0.35) / SAMPLE_STEP));
   const want = Math.atan2(t.xs[look] - c.x, t.zs[look] - c.z);
   const d = angleDiff(want, c.h);
   const bend = turnAhead(t, c.idx, 25 + sp * 1.2);
@@ -492,7 +599,8 @@ export const minRaceMs = (t: Track, laps = LAPS) => Math.floor(((t.length * laps
 export const GHOST_STEP = 0.1;
 
 export interface Ghost {
-  track: TrackId;
+  /** The track's id (TrackDef.id). */
+  track: string;
   ms: number;
   /** Flat [x, z, h, x, z, h, ...] */
   f: number[];
@@ -515,7 +623,7 @@ export function ghostAt(g: Ghost, t: number): { x: number; z: number; h: number 
   return { x: g.f[a] + (g.f[b] - g.f[a]) * u, z: g.f[a + 1] + (g.f[b + 1] - g.f[a + 1]) * u, h: g.f[a + 2] + angleDiff(g.f[b + 2], g.f[a + 2]) * u };
 }
 
-export function parseGhost(raw: string | null, track: TrackId): Ghost | null {
+export function parseGhost(raw: string | null, track: string): Ghost | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as Ghost;

@@ -16,6 +16,12 @@ export interface Board {
   id: string;
   /** Tab label, e.g. "Pixelated". */
   label: string;
+  /**
+   * Optional two-level picker: boards with the same `group` share one big button (e.g. the track),
+   * and `sub` is their small button under it (e.g. "3 laps"). Give every board of the game both, or neither.
+   */
+  group?: string;
+  sub?: string;
   /** Highest possible score in one solo round. The server rejects anything above it. */
   maxScore: number;
   /** What the number means ("points"). */

@@ -1,11 +1,11 @@
-/* Bridge Rally: pieces of the setup screen used by solo and the Versus lobby. */
+/* Speedington City: pieces of the setup screen used by solo and the Versus lobby. */
 import { useMemo } from "react";
 import { LAPS, LAP_CHOICES, formatTime, parseGhost, type TrackId } from "./logic";
 import { readLocal } from "../trivia/ui";
 import { TRACK_DEFS, getTrack, trackPath } from "./tracks";
 
 export interface Setup {
-  mode: "solo" | "versus";
+  mode: "solo" | "versus" | "hotseat";
   track: TrackId;
   /** Solo and Versus. Solo races go on the board for their track and lap count. */
   laps: number;
@@ -41,7 +41,6 @@ export function TrackPicker({ value, onPick, showBest, laps = LAPS }: { value: T
             <TrackMap track={d.id} />
             <span>
               <b>{d.name}</b>
-              <small>{d.blurb}</small>
               <small className="num">
                 {Math.round(getTrack(d.id).length)} m a lap{best ? ` · your best ${formatTime(best)} (${laps} ${laps === 1 ? "lap" : "laps"})` : ""}
               </small>

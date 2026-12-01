@@ -37,6 +37,8 @@ import {
   type CarPub,
 } from "../src/minigames/rally/logic";
 import { TRACK_DEFS, boardOf, getTrack } from "../src/minigames/rally/tracks";
+import { SIZES, codeOf, generate, trackClear } from "../src/minigames/rally/gen";
+import { hsCreate, hsDrop, hsEndTurn, hsRun, hsStandings, hsStart, hsTarget, isHsState, hsPublic, tankFor, type HsGame } from "../src/minigames/rally/hotseatLogic";
 
 const A = { id: "a", name: "Ann" };
 const B = { id: "b", name: "Bob" };
@@ -279,5 +281,169 @@ describe("rally speed", () => {
     // a second later, still well over the normal top speed going straight
     expect(speedOf(straight)).toBeGreaterThan(CAR.vmax * 1.2);
     expect(speedOf(turning)).toBeLessThan(speedOf(straight) - 8);
+  });
+});
+
+describe("rally drift", () => {
+  const atSpeed = (v: number) => {
+    const t = getTrack("meadow");
+    const c = newCar(t, 0);
+    respawn(t, c);
+    c.vx = Math.sin(c.h) * v;
+    c.vz = Math.cos(c.h) * v;
+    return { t, c };
+  };
+  const path = (c: Car) => Math.atan2(c.vx, c.vz);
+
+  it("steer and tap the brake at speed: the car slides, turns tighter than on grip, and keeps its speed", () => {
+    const grip = atSpeed(38);
+    const drift = atSpeed(38);
+    const p0 = path(grip.c);
+    for (let k = 0; k < 40; k++) {
+      stepCar(grip.t, grip.c, { ...NO_INPUT, gas: true, left: true }, 1 / 60);
+      // a dab of brake to start it, then gas
+      stepCar(drift.t, drift.c, { ...NO_INPUT, gas: k > 8, brake: k <= 8 && k > 3, left: true }, 1 / 60);
+    }
+    expect(drift.c.drift).toBe(true);
+    // sideways: the nose points well inside the way it is going
+    expect(Math.abs(drift.c.h - path(drift.c))).toBeGreaterThan(0.2);
+    expect(path(drift.c) - p0).toBeGreaterThan(path(grip.c) - p0);
+    expect(speedOf(drift.c)).toBeGreaterThan(30);
+  });
+
+  it("the drift button works too, and letting go of the steering straightens the car up", () => {
+    const { t, c } = atSpeed(36);
+    for (let k = 0; k < 30; k++) stepCar(t, c, { ...NO_INPUT, gas: true, right: true, drift: k < 5 }, 1 / 60);
+    expect(c.drift).toBe(true);
+    for (let k = 0; k < 90; k++) stepCar(t, c, { ...NO_INPUT, gas: true }, 1 / 60);
+    expect(c.drift).toBe(false);
+  });
+
+  it("no drift when slow, or when not steering", () => {
+    const slow = atSpeed(10);
+    for (let k = 0; k < 30; k++) stepCar(slow.t, slow.c, { ...NO_INPUT, left: true, drift: true }, 1 / 60);
+    expect(slow.c.drift).toBe(false);
+    const straight = atSpeed(38);
+    for (let k = 0; k < 30; k++) stepCar(straight.t, straight.c, { ...NO_INPUT, brake: true }, 1 / 60);
+    expect(straight.c.drift).toBe(false);
+  });
+});
+
+describe("rally track builder (hot seat)", () => {
+  it.each(["s", "m", "l"] as const)("%s: always fits, and the test driver gets to the end", (size) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const t = generate({ seed, size, scenery: "canyon" });
+      expect(t.def.id.startsWith("gen-plain")).toBe(false);
+      expect(t.closed).toBe(false);
+      expect(trackClear(t)).toBe(true);
+      expect(t.finish).toBeGreaterThan(t.start);
+      const c = newCar(t, 0);
+      for (let k = 0; k < 300 * 60 && c.finished === null; k++) stepCar(t, c, botInput(t, c), 1 / 60, 1);
+      expect(c.finished).not.toBeNull();
+    }
+  });
+
+  it("the same options give the same track, a new seed a new one", () => {
+    const o = { seed: 1234, size: "m", scenery: "city" } as const;
+    const a = generate(o);
+    const b = generate(o);
+    expect(Array.from(a.xs)).toEqual(Array.from(b.xs));
+    expect(generate({ ...o, seed: 1235 }).length).not.toBe(a.length);
+    expect(SIZES.map((s) => generate({ ...o, size: s.id }).length)).toEqual([...SIZES.map((s) => generate({ ...o, size: s.id }).length)].sort((x, y) => x - y));
+    expect(codeOf(1234)).toMatch(/^[0-9A-Z]{4,}$/);
+  });
+
+  it("a sprint has a barrier behind the start and after the finish", () => {
+    const t = generate({ seed: 7, size: "s", scenery: "canyon" });
+    const back = newCar(t, 0);
+    back.h += Math.PI;
+    for (let k = 0; k < 60 * 10; k++) stepCar(t, back, { ...NO_INPUT, gas: true }, 1 / 60, 1);
+    expect(back.idx).toBe(0);
+    expect((back.x - t.xs[0]) * t.tx[0] + (back.z - t.zs[0]) * t.tz[0]).toBeGreaterThan(-0.01);
+    expect(back.finished).toBeNull();
+  });
+});
+
+describe("rally hot seat", () => {
+  const gen = { seed: 5, size: "m", scenery: "canyon" } as const;
+  const P = [A, B, C];
+  const TANK = 100_000;
+  const start = () => {
+    const g = hsStart(hsCreate(gen, P), ["a", "b", "c"], TANK, 42);
+    return g;
+  };
+  /** The driver sets a run and ends the turn with this much fuel left. */
+  const turn = (g: HsGame, ms: number | null, fuel: number) => {
+    const id = g.driver!;
+    let x = ms !== null ? hsRun(g, id, { turn: g.turn, ms }, 1000) : g;
+    x = hsEndTurn(x, id, { turn: g.turn, fuel, best: ms }, 1000);
+    return x;
+  };
+
+  it("fuel follows the track: a longer track, a bigger tank", () => {
+    const tanks = SIZES.map((s) => tankFor(generate({ ...gen, size: s.id })));
+    expect(tanks[0]).toBeLessThan(tanks[1]);
+    expect(tanks[1]).toBeLessThan(tanks[2]);
+    for (const t of tanks) expect(t % 5000).toBe(0);
+  });
+
+  it("opening: everyone drives once in a shuffled order, then the last one drives against the one above", () => {
+    let g = start();
+    expect(new Set(g.order)).toEqual(new Set(["a", "b", "c"]));
+    const [first, second, third] = g.order;
+    expect(g.driver).toBe(first);
+    g = turn(g, 40_000, 80_000);
+    expect(g.driver).toBe(second);
+    g = turn(g, 42_000, 70_000);
+    g = turn(g, 45_000, 75_000);
+    expect(g.stage).toBe("duel");
+    expect(g.driver).toBe(third);
+    expect(hsTarget(g)).toEqual({ id: second, ms: 42_000 });
+    expect(g.fuel[first]).toBe(80_000);
+  });
+
+  it("beat the one above and they drive next; fail and you're out; last one left wins", () => {
+    let g = start();
+    const [first, second, third] = g.order;
+    g = turn(turn(turn(g, 40_000, 80_000), 42_000, 70_000), 45_000, 75_000);
+    // third beats second: second is last now and drives
+    g = turn(g, 41_000, 50_000);
+    expect(g.out).toEqual([]);
+    expect(g.driver).toBe(second);
+    expect(hsTarget(g)).toEqual({ id: third, ms: 41_000 });
+    // second can't beat it: out
+    g = turn(g, 41_500, 0);
+    expect(g.out).toEqual([second]);
+    expect(g.driver).toBe(third);
+    expect(hsTarget(g)?.id).toBe(first);
+    g = turn(g, null, 0);
+    expect(g.phase).toBe("results");
+    expect(g.winner).toBe(first);
+    expect(hsStandings(g).map((r) => r.id)).toEqual([first, third, second]);
+  });
+
+  it("ignores messages from someone who isn't driving, or from an old turn; can't add fuel", () => {
+    const g = start();
+    const other = g.order[1];
+    expect(hsEndTurn(g, other, { turn: g.turn, fuel: 1, best: 1 }, 1000)).toBe(g);
+    expect(hsEndTurn(g, g.driver!, { turn: g.turn - 1, fuel: 1, best: 1 }, 1000)).toBe(g);
+    expect(hsRun(g, g.driver!, { turn: g.turn, ms: 10 }, 1000)).toBe(g); // too fast to be real
+    const x = hsEndTurn(g, g.driver!, { turn: g.turn, fuel: TANK * 5, best: 40_000 }, 1000);
+    expect(x.fuel[g.driver!]).toBe(TANK);
+  });
+
+  it("someone leaving is out; if they were driving, the wheel moves on", () => {
+    const g = start();
+    const [first, second] = g.order;
+    const x = hsDrop(g, g.order.filter((id) => id !== first));
+    expect(x.out).toEqual([first]);
+    expect(x.driver).toBe(second);
+    expect(x.turn).toBe(g.turn + 1);
+  });
+
+  it("the state says it is Hot Seat (so a join link opens the right screen)", () => {
+    const s = hsPublic(start(), [1, 2, 0.5, 1000, 9000, 0, 0]);
+    expect(isHsState(JSON.parse(JSON.stringify(s)))).toBe(true);
+    expect(isHsState(vsPublic(vsCreate("meadow", 3), {}, 0))).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-/* Bridge Rally Versus: everyone in the room races at the same time, each on their own device (the host too).
+/* Speedington City Versus: everyone in the room races at the same time, each on their own device (the host too).
    The other cars are shown a moment late and smoothed (./Race.tsx), and you bump into them where you see them:
    each player pushes only their own car and takes half the bump (collide() in ./logic.ts). Finished cars are see-through.
    Players send their position about four times a second and their time at the line; the host collects them and sends
@@ -34,6 +34,8 @@ import {
 import { LapPicker, TrackPicker, type Setup } from "./pickers";
 import { Race, pushRemote, type Remotes } from "./Race";
 import { TRACK_DEFS, getTrack } from "./tracks";
+import { isHsState, type HsAction, type HsState } from "./hotseatLogic";
+import { HotSeatPlayer } from "./HotSeat";
 
 export const GAME_ID = "rally";
 /** Where the room engine keeps the code of the room this tab hosts (src/minigames/room/index.ts). */
@@ -48,7 +50,7 @@ const colorOf = (racers: readonly string[], id: string) => CAR_COLORS[Math.max(0
    ===================================================================================== */
 
 export function VersusHost({ setup, onSetup, onLeave, onPlay }: { setup: Setup; onSetup: (s: Setup) => void; onLeave: () => void; onPlay: () => void }) {
-  const title = `Bridge Rally · ${trackName(setup.track)}`;
+  const title = `Speedington City · ${trackName(setup.track)}`;
   const room = useHostRoom<VsState, VsAction>(GAME_ID, title);
   const [game, setGame] = useState<VsGame>(() => vsCreate(setup.track, setup.laps));
   const gameRef = useRef(game);
@@ -92,7 +94,7 @@ export function VersusHost({ setup, onSetup, onLeave, onPlay }: { setup: Setup; 
   }, [game.phase, game.race]);
 
   useEffect(() => {
-    roomRef.current.setPhase(game.phase === "lobby" ? "lobby" : game.phase === "results" ? "ended" : "playing", `Bridge Rally · ${trackName(game.track)}`);
+    roomRef.current.setPhase(game.phase === "lobby" ? "lobby" : game.phase === "results" ? "ended" : "playing", `Speedington City · ${trackName(game.track)}`);
   }, [game.phase, game.track]);
 
   // the race ends when everyone still here is home, or FINISH_WAIT_MS after the first one
@@ -128,7 +130,7 @@ export function VersusHost({ setup, onSetup, onLeave, onPlay }: { setup: Setup; 
         <RoomLobby
           room={room}
           gameId={GAME_ID}
-          title={`Bridge Rally · ${trackName(game.track)}`}
+          title={`Speedington City · ${trackName(game.track)}`}
           canStart={others.length > 0 && room.status === "open"}
           onStart={start}
           onLeave={leave}
@@ -192,8 +194,9 @@ export function VersusHost({ setup, onSetup, onLeave, onPlay }: { setup: Setup; 
    PLAYER
    ===================================================================================== */
 
+/** Joining by link: a Versus room or a Hot Seat room (the state the host sends says which). */
 export function VersusPlayer({ code, onLeave }: { code: string; onLeave: () => void }) {
-  const room = useJoinRoom<VsState, VsAction>(code);
+  const room = useJoinRoom<unknown, unknown>(code);
   if (!room)
     return (
       <div className="arc-stage arc-rl-card">
@@ -203,7 +206,8 @@ export function VersusPlayer({ code, onLeave }: { code: string; onLeave: () => v
         </button>
       </div>
     );
-  return <PlayerScreen room={room} onLeave={onLeave} />;
+  if (isHsState(room.state)) return <HotSeatPlayer room={room as Room<HsState, HsAction>} onLeave={onLeave} />;
+  return <PlayerScreen room={room as Room<VsState, VsAction>} onLeave={onLeave} />;
 }
 
 function PlayerScreen({ room, onLeave }: { room: Room<VsState, VsAction>; onLeave: () => void }) {
@@ -236,7 +240,7 @@ function PlayerScreen({ room, onLeave }: { room: Room<VsState, VsAction>; onLeav
   if (!s || s.phase === "lobby")
     return (
       <div className="arc-stage arc-rl-card">
-        <RoomLobby room={room} gameId={GAME_ID} title={`Bridge Rally${s ? " · " + trackName(s.track) : ""}`} canStart={false} onLeave={leave} />
+        <RoomLobby room={room} gameId={GAME_ID} title={`Speedington City${s ? " · " + trackName(s.track) : ""}`} canStart={false} onLeave={leave} />
         {s && room.status === "open" && (
           <p className="arc-rl-note">
             {trackName(s.track)} · {s.laps} {s.laps === 1 ? "lap" : "laps"}. Keyboard: W A S D or the arrows, Space to drift. On a phone, use the buttons on screen.

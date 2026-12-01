@@ -1,7 +1,7 @@
-/* Bridge Rally: one race on screen (solo and Versus). Runs the car (./logic.ts) and the 3D view (./scene.ts) every frame,
+/* Speedington City: one race on screen (solo, Versus and Hot Seat). Runs the car (./logic.ts) and the 3D view (./scene.ts) every frame,
    draws the HUD and the mini map, and reports progress and the finish to the screen around it. */
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Wind } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Fuel, RotateCcw, Wind } from "lucide-react";
 import {
   CAR_COLORS,
   GHOST_STEP,
@@ -21,6 +21,7 @@ import {
   type CarPub,
   type Ghost,
   type Input,
+  type Track,
   type TrackId,
 } from "./logic";
 import { getTrack, trackPath } from "./tracks";
@@ -108,11 +109,27 @@ interface Hud {
   finished: number | null;
   ghostGap: number | null;
   boost: boolean;
+  drift: boolean;
+  /** Hot Seat: the share of the tank left (0..1), how many runs, your best run this turn. */
+  fuel: number | null;
+  runs: number;
+  turnBest: number | null;
+  /** The run just finished beat your best this turn. */
+  newBest: boolean;
+  /** Hot Seat: the run just finished ends the turn. */
+  done: boolean;
   dots: { key: string; x: number; z: number; color: number; me?: boolean; ghost?: boolean }[];
 }
 
+/** Hot Seat: after a run, the next one starts by itself after this long (seconds). */
+const NEXT_RUN_S = 2.2;
+/** Hot Seat: on an empty tank you get this long to finish the run you're on. */
+const RESERVE_S = 45;
+
 export interface RaceProps {
-  trackId: TrackId;
+  /** A fixed track, or `custom` for a generated one (keep it the same object for the whole race). */
+  trackId?: TrackId;
+  custom?: Track;
   laps: number;
   /** Grid slot (0 = pole); also picks your colour. */
   slot: number;
@@ -120,19 +137,43 @@ export interface RaceProps {
   remotes?: MutableRefObject<Remotes>;
   /** Solo: Esc pauses. Versus: the race goes on. */
   pausable: boolean;
-  /** About four times a second once the race is on (Versus: tell the others). */
-  onProgress?: (c: Car) => void;
+  /** About four times a second once the race is on (Versus: tell the others); see progressEvery. fuel: Hot Seat, seconds left. */
+  onProgress?: (c: Car, fuel: number, run: number) => void;
+  /** Seconds between onProgress calls (default 0.25). */
+  progressEvery?: number;
   /** Once, when you cross the line on the last lap. frames = your run for a ghost. */
   onFinish: (c: Car, frames: number[]) => void;
   onRestart?: () => void;
   onQuit: () => void;
   /** Over the screen after you finish. */
   after?: ReactNode;
+  /**
+   * Hot Seat: seconds of fuel left in your tank. You drive run after run (Backspace or Enter starts a new one, and the
+   * tank keeps burning) until a finished run ends the turn (endsTurn), or the tank is empty: then you may still finish
+   * the run you're on, and if that doesn't end the turn either (or you restart), it ends with reason "empty".
+   * onFinish is called for every run. The ghost can change between runs.
+   */
+  fuel?: number;
+  /** The full tank, seconds (for the gauge). */
+  fuelTank?: number;
+  /** Hot Seat: does this finished run end the turn? (Opening: any finish. Duel: beating the time above.) */
+  endsTurn?: (ms: number) => boolean;
+  onTurnEnd?: (r: { fuel: number; best: number | null; reason: "done" | "empty" }) => void;
+  /** Hot Seat: the time to beat, shown under the clock. */
+  beat?: { ms: number; name: string } | null;
+  /** Your car's colour (default: by slot). */
+  carColor?: number;
+  /** The pause menu's way out (default "Quit"). */
+  quitLabel?: string;
 }
 
-export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress, onFinish, onRestart, onQuit, after }: RaceProps) {
-  const track = getTrack(trackId);
-  const color = CAR_COLORS[slot % CAR_COLORS.length];
+export function Race({ trackId, custom, laps, slot, ghost, remotes, pausable, onProgress, onFinish, onRestart, onQuit, after, fuel, fuelTank, endsTurn, onTurnEnd, beat, progressEvery = 0.25, carColor, quitLabel = "Quit" }: RaceProps) {
+  const track = custom ?? getTrack(trackId ?? "meadow");
+  const multi = fuel !== undefined;
+  const ghostRef = useRef(ghost);
+  ghostRef.current = ghost;
+  const newRun = useRef(false);
+  const color = carColor ?? CAR_COLORS[slot % CAR_COLORS.length];
   const canvas = useRef<HTMLCanvasElement>(null);
   const keys = useRef<Input>({ ...NO_INPUT });
   const touch = useRef<Input>({ ...NO_INPUT });
@@ -141,9 +182,9 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
   const pausedRef = useRef(false);
   pausedRef.current = paused;
   const [failed, setFailed] = useState<string | null>(null);
-  const [hud, setHud] = useState<Hud>(() => ({ count: COUNTDOWN, lap: 1, t: 0, last: null, best: null, kmh: 0, pos: 1, of: 1, wrong: false, offroad: false, finished: null, ghostGap: null, boost: false, dots: [] }));
-  const cbs = useRef({ onProgress, onFinish });
-  cbs.current = { onProgress, onFinish };
+  const [hud, setHud] = useState<Hud>(() => ({ count: COUNTDOWN, lap: 1, t: 0, last: null, best: null, kmh: 0, pos: 1, of: 1, wrong: false, offroad: false, finished: null, ghostGap: null, boost: false, drift: false, fuel: multi ? 1 : null, runs: 0, turnBest: null, newBest: false, done: false, dots: [] }));
+  const cbs = useRef({ onProgress, onFinish, onTurnEnd, endsTurn });
+  cbs.current = { onProgress, onFinish, onTurnEnd, endsTurn };
   const map = useMemo(() => trackPath(track, 120), [track]);
 
   useEffect(() => {
@@ -169,9 +210,40 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
         ro = new ResizeObserver(fit);
         ro.observe(canvas.current);
 
-        const car: Car = newCar(track, slot);
-        const frames: number[] = [];
+        let car: Car = newCar(track, slot);
+        let frames: number[] = [];
         let clock = 0;
+        // Hot Seat
+        const tank = fuelTank ?? fuel ?? 0;
+        let left = fuel ?? 0;
+        let reserve = 0;
+        let runs = 0;
+        /** Runs started (Hot Seat), so the ones watching can tell a new run from the old one. */
+        let runNo = 0;
+        let turnBest: number | null = null;
+        let newBest = false;
+        let finishedAt = -1;
+        /** The run just finished ends the turn. */
+        let done = false;
+        let turnOver = false;
+        const endTurn = (reason: "done" | "empty") => {
+          if (turnOver) return;
+          turnOver = true;
+          cbs.current.onTurnEnd?.({ fuel: left, best: turnBest, reason });
+        };
+        const restartRun = () => {
+          car = newCar(track, slot);
+          frames = [];
+          // a one-second countdown, not three
+          clock = COUNTDOWN - 1;
+          reported = false;
+          resetAt = -10;
+          finishedAt = -1;
+          newBest = false;
+          done = false;
+          runNo++;
+          v.reset();
+        };
         let last = performance.now();
         let hudAt = 0;
         let sentAt = -1;
@@ -198,8 +270,26 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
             }
           }
 
-          if (!halt) {
+          if (!halt && !turnOver) {
             clock += dt;
+            if (multi) {
+              const racing = clock >= COUNTDOWN && car.finished === null;
+              if (newRun.current) {
+                newRun.current = false;
+                // restarting on an empty tank gives up
+                if (done) endTurn("done");
+                else if (left <= 0) endTurn("empty");
+                else if (clock > COUNTDOWN - 0.5) restartRun();
+              } else if (car.finished !== null && finishedAt >= 0 && clock - finishedAt > NEXT_RUN_S) {
+                if (done) endTurn("done");
+                else if (left <= 0) endTurn("empty");
+                else restartRun();
+              }
+              if (racing) {
+                if (left > 0) left = Math.max(0, left - dt);
+                else if ((reserve += dt) > RESERVE_S) endTurn("empty");
+              }
+            }
             const k = keys.current;
             const tt = touch.current;
             const input: Input = AUTOPILOT ? botInput(track, car) : { gas: k.gas || tt.gas, brake: k.brake || tt.brake, left: k.left || tt.left, right: k.right || tt.right, drift: k.drift || tt.drift };
@@ -217,17 +307,23 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
               if (ev.includes("finish") && !reported) {
                 reported = true;
                 ghostPush(frames, car);
+                finishedAt = clock;
+                runs++;
+                newBest = turnBest === null || (car.finished ?? Infinity) < turnBest;
+                if (newBest) turnBest = car.finished;
+                done = multi && !!cbs.current.endsTurn?.(car.finished ?? Infinity);
                 cbs.current.onFinish(car, frames);
               }
-              if (clock - sentAt >= 0.25) {
-                sentAt = clock;
-                cbs.current.onProgress?.(car);
-              }
+            }
+            if (clock - sentAt >= progressEvery && (clock >= COUNTDOWN || multi)) {
+              sentAt = clock;
+              cbs.current.onProgress?.(car, left, runNo);
             }
           }
 
           const others: CarDraw[] = [];
           const dots: Hud["dots"] = [];
+          const ghost = ghostRef.current;
           if (ghost) {
             const g = ghostAt(ghost, clock >= COUNTDOWN ? car.t : 0);
             if (g) {
@@ -246,7 +342,7 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
             dots.push({ key: id, x: p[0], z: p[1], color: r.color });
           }
           const sp = speedOf(car);
-          v.render({ key: "me", x: car.x, z: car.z, h: car.h, color, steer: car.steer, speed: sp }, others, halt ? 0 : dt);
+          v.render({ key: "me", x: car.x, z: car.z, h: car.h, color, steer: car.steer, speed: sp, vh: Math.atan2(car.vx, car.vz), drift: car.drift }, others, halt ? 0 : dt);
 
           if (now - hudAt > 100) {
             hudAt = now;
@@ -282,6 +378,12 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
               finished: car.finished,
               ghostGap,
               boost: car.boost > 0 && car.finished === null,
+              drift: car.drift && car.finished === null,
+              fuel: multi ? (tank > 0 ? left / tank : 0) : null,
+              runs,
+              turnBest,
+              newBest,
+              done,
               dots,
             });
           }
@@ -295,7 +397,8 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
       ro?.disconnect();
       view?.dispose();
     };
-  }, [track, slot, laps, ghost, remotes, color]);
+    // the ghost is read from a ref (Hot Seat swaps it between runs); fuel and multi are fixed for a race
+  }, [track, slot, laps, remotes, color]);
 
   // keyboard
   useEffect(() => {
@@ -310,6 +413,11 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
       }
       if (k === "r") {
         reset.current = true;
+        return;
+      }
+      if ((k === "backspace" || k === "enter" || k === "delete") && multi) {
+        newRun.current = true;
+        e.preventDefault();
         return;
       }
       const a = KEYMAP[k];
@@ -337,7 +445,7 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
       window.removeEventListener("blur", blur);
       document.removeEventListener("visibilitychange", vis);
     };
-  }, [pausable]);
+  }, [pausable, multi]);
 
   const pad = (a: keyof Input, icon: ReactNode, label: string) => (
     <button
@@ -377,14 +485,18 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
           {pad("right", <ChevronRight />, "Steer right")}
         </div>
         <div className="arc-rl-screen">
-          <canvas ref={canvas} className="arc-rl-canvas" tabIndex={0} aria-label={`Race on ${track.def.name}. W or Up to accelerate, S or Down to brake, A and D or the arrows to steer, Space to drift, R to get back on the road.`} />
+          <canvas ref={canvas} className="arc-rl-canvas" tabIndex={0} aria-label={`Race on ${track.def.name}. W or Up to accelerate, S or Down to brake, A and D or the arrows to steer; steer and tap brake or Space to drift, R to get back on the road.`} />
           <div className="arc-rl-hud" aria-hidden>
             <div className="arc-rl-tl">
-              <span className="arc-rl-k">Lap</span>
-              <b className="num">
-                {hud.lap}
-                <small>/{laps}</small>
-              </b>
+              {track.closed && (
+                <>
+                  <span className="arc-rl-k">Lap</span>
+                  <b className="num">
+                    {hud.lap}
+                    <small>/{laps}</small>
+                  </b>
+                </>
+              )}
               {hud.of > 1 && (
                 <>
                   <span className="arc-rl-k">Pos</span>
@@ -403,6 +515,11 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
                   {hud.best !== null && hud.best !== hud.last && <> · best {formatTime(hud.best)}</>}
                 </small>
               )}
+              {beat && hud.finished === null && (
+                <small className="arc-rl-beat">
+                  beat {formatTime(beat.ms)} · {beat.name}
+                </small>
+              )}
               {hud.ghostGap !== null && (
                 <small className={hud.ghostGap <= 0 ? "ahead" : "behind"}>
                   ghost {hud.ghostGap <= 0 ? "−" : "+"}
@@ -410,10 +527,22 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
                 </small>
               )}
             </div>
-            <div className={"arc-rl-speed num" + (hud.boost ? " is-boost" : "")}>
+            <div className={"arc-rl-speed num" + (hud.boost ? " is-boost" : hud.drift ? " is-drift" : "")}>
               {hud.kmh}
-              <small>{hud.boost ? "boost" : "km/h"}</small>
+              <small>{hud.boost ? "boost" : hud.drift ? "drift" : "km/h"}</small>
             </div>
+            {hud.fuel !== null && (
+              <div className={"arc-rl-fuel" + (hud.fuel <= 0 ? " is-empty" : hud.fuel < 0.2 ? " is-low" : "")}>
+                <Fuel aria-hidden />
+                <span className="arc-rl-fuelbar">
+                  <span style={{ width: `${Math.round(hud.fuel * 100)}%` }} />
+                </span>
+                <small className="num">
+                  {hud.runs} {hud.runs === 1 ? "run" : "runs"}
+                  {hud.turnBest !== null && <> · best {formatTime(hud.turnBest)}</>}
+                </small>
+              </div>
+            )}
             <svg className="arc-rl-map" viewBox="0 0 120 120">
               <path d={map.d} />
               {hud.dots.map((d) => {
@@ -425,7 +554,15 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
             {hud.count === 0 && hud.t < 1200 && hud.finished === null && <p className="arc-rl-count go">GO!</p>}
             {hud.wrong && <p className="arc-rl-warn">Wrong way · press R</p>}
             {!hud.wrong && hud.offroad && <p className="arc-rl-warn soft">Off the road</p>}
-            {hud.finished !== null && !after && <p className="arc-rl-count fin">Finish!</p>}
+            {!hud.wrong && !hud.offroad && hud.fuel !== null && hud.fuel <= 0 && hud.finished === null && hud.count === 0 && <p className="arc-rl-warn">Out of fuel · finish this run</p>}
+            {hud.finished !== null && !after && hud.fuel === null && <p className="arc-rl-count fin">Finish!</p>}
+            {hud.finished !== null && hud.fuel !== null && (
+              <div className="arc-rl-count fin arc-rl-runend">
+                <span className="num">{formatTime(hud.finished)}</span>
+                <small>{hud.done ? (beat ? `You beat ${beat.name}!` : "Time set!") : beat ? `+${((hud.finished - beat.ms) / 1000).toFixed(3)} to ${beat.name}` : hud.newBest ? "New best!" : `best ${formatTime(hud.turnBest ?? hud.finished)}`}</small>
+                <small className="arc-rl-k">{hud.done ? "turn over" : hud.fuel > 0 ? "next run…" : "out of fuel"}</small>
+              </div>
+            )}
           </div>
           {hud.finished !== null && after && <div className="arc-rl-over">{after}</div>}
           {paused && (
@@ -435,26 +572,49 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
                 <button className="btn pri" onClick={() => setPaused(false)} autoFocus>
                   Resume
                 </button>
-                {onRestart && (
-                  <button className="btn" onClick={onRestart}>
-                    Restart
+                {multi ? (
+                  <button
+                    className="btn"
+                    onClick={() => {
+                      newRun.current = true;
+                      setPaused(false);
+                    }}
+                  >
+                    New run
                   </button>
+                ) : (
+                  onRestart && (
+                    <button className="btn" onClick={onRestart}>
+                      Restart
+                    </button>
+                  )
                 )}
                 <button className="btn ghost" onClick={onQuit}>
-                  Quit
+                  {quitLabel}
                 </button>
               </div>
             </div>
           )}
         </div>
         <div className="arc-rl-touch is-pedals">
+          {multi && (
+            <button type="button" className="arc-rl-pad is-retry" aria-label="New run" onClick={() => (newRun.current = true)}>
+              <RotateCcw />
+            </button>
+          )}
           {pad("drift", <Wind />, "Drift")}
           {pad("brake", <ChevronDown />, "Brake")}
           {pad("gas", <ChevronUp />, "Accelerate")}
         </div>
       </div>
       <p className="arc-rl-keys">
-        <kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> drift · <kbd>R</kbd> back on the road · blue pads boost
+        <kbd>W</kbd> gas · <kbd>S</kbd> brake · <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> drift · <kbd>R</kbd> reset
+        {multi && (
+          <>
+            {" "}
+            · <kbd>Backspace</kbd> new run
+          </>
+        )}
         {pausable && (
           <>
             {" "}

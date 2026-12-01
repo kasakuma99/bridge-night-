@@ -1,4 +1,4 @@
-/* Bridge Rally: the three.js view. Builds the track once, then draws the cars every frame with a chase camera.
+/* Speedington City: the three.js view. Builds the track once, then draws the cars every frame with a chase camera.
    Low-poly and rendered at a low resolution, scaled up with hard pixels (the same look as Chum's Revenge).
    World (x, z) from ./logic.ts maps straight onto three's (x, z); y is up. */
 import * as THREE from "three";
@@ -19,7 +19,16 @@ export interface CarDraw {
   ghost?: boolean;
   steer?: number;
   speed?: number;
+  /** Which way it is actually moving (it differs from h in a drift). The camera swings round towards it. */
+  vh?: number;
+  /** In a drift: tyre marks and smoke. */
+  drift?: boolean;
 }
+
+/** Tyre marks kept on the road (the oldest go first). */
+const SKIDS = 900;
+/** Puffs of smoke (or dust) at once. */
+const PUFFS = 36;
 
 const lambert = (color: number, extra: Partial<THREE.MeshLambertMaterialParameters> = {}) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
 
@@ -54,7 +63,8 @@ function ribbon(t: Track, a: number, b: number, y: number, colorOf?: (i: number)
     }
   }
   const idx: number[] = [];
-  for (let i = 0; i < n; i++) {
+  // a loop joins the last sample to the first, an open track doesn't
+  for (let i = 0; i < (t.closed ? n : n - 1); i++) {
     const j = (i + 1) % n;
     const p = i * 2;
     const q = j * 2;
@@ -137,7 +147,16 @@ export class RallyView {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private camReady = false;
+  /** The camera's heading, smoothed: behind the car, swung towards where it slides. */
+  private camH = 0;
   private disposables: { dispose: () => void }[] = [];
+  private skids: THREE.InstancedMesh | null = null;
+  private skidNext = 0;
+  /** Where each car last left a tyre mark. */
+  private skidFrom = new Map<string, { x: number; z: number }>();
+  private puffs: { m: THREE.Mesh; age: number; vx: number; vz: number }[] = [];
+  private puffNext = 0;
+  private puffColor = 0xdddddd;
 
   constructor(canvas: HTMLCanvasElement, private track: Track) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -161,6 +180,92 @@ export class RallyView {
     sc.far = 160;
     this.scene.add(this.sun, this.sun.target);
     this.build();
+    this.buildSkids();
+  }
+
+  /** Tyre marks (one pool of dark strips on the road) and puffs of smoke behind a drifting car. */
+  private buildSkids() {
+    const geo = this.keep(new THREE.PlaneGeometry(0.34, 1));
+    geo.rotateX(-Math.PI / 2);
+    const mat = this.keep(new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.42, depthWrite: false }));
+    const m = new THREE.InstancedMesh(geo, mat, SKIDS);
+    m.count = 0;
+    m.renderOrder = 3;
+    m.frustumCulled = false;
+    this.skids = m;
+    this.scene.add(m);
+    const props = this.track.def.theme.props;
+    this.puffColor = props === "rocks" ? 0xd9b08a : props === "trees" ? 0xe6e6e6 : 0xcfd3d8;
+    const pg = this.keep(new THREE.IcosahedronGeometry(0.7, 0));
+    for (let k = 0; k < PUFFS; k++) {
+      const pm = new THREE.Mesh(pg, this.keep(new THREE.MeshLambertMaterial({ color: this.puffColor, flatShading: true, transparent: true, opacity: 0, depthWrite: false })));
+      pm.visible = false;
+      this.scene.add(pm);
+      this.puffs.push({ m: pm, age: 9, vx: 0, vz: 0 });
+    }
+  }
+
+  private skidAndSmoke(c: CarDraw, dt: number) {
+    const sk = this.skids;
+    if (!sk) return;
+    const sliding = !!c.drift && (c.speed ?? 0) > 6;
+    const last = this.skidFrom.get(c.key);
+    if (!sliding) {
+      this.skidFrom.delete(c.key);
+    } else if (!last) {
+      this.skidFrom.set(c.key, { x: c.x, z: c.z });
+    } else {
+      const dx = c.x - last.x;
+      const dz = c.z - last.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.8) {
+        // one strip per rear wheel, from where the car was to where it is
+        const fx = Math.sin(c.h);
+        const fz = Math.cos(c.h);
+        const dir = Math.atan2(dx, dz);
+        const tmp = new THREE.Object3D();
+        for (const side of [1, -1]) {
+          const ox = fz * side * 0.95 - fx * 1.35;
+          const oz = -fx * side * 0.95 - fz * 1.35;
+          tmp.position.set((c.x + last.x) / 2 + ox, 0.15, (c.z + last.z) / 2 + oz);
+          tmp.rotation.set(0, dir, 0);
+          tmp.scale.set(1, 1, d + 0.1);
+          tmp.updateMatrix();
+          sk.setMatrixAt(this.skidNext, tmp.matrix);
+          this.skidNext = (this.skidNext + 1) % SKIDS;
+          sk.count = Math.min(SKIDS, sk.count + 1);
+        }
+        sk.instanceMatrix.needsUpdate = true;
+        this.skidFrom.set(c.key, { x: c.x, z: c.z });
+        // and a puff now and then
+        if (dt > 0 && Math.random() < 0.7) {
+          const p = this.puffs[this.puffNext];
+          this.puffNext = (this.puffNext + 1) % PUFFS;
+          const side = Math.random() < 0.5 ? 1 : -1;
+          p.m.position.set(c.x + fz * side * 0.95 - fx * 1.6, 0.5, c.z - fx * side * 0.95 - fz * 1.6);
+          p.age = 0;
+          p.vx = (dx / Math.max(dt, 1e-3)) * 0.15 + (Math.random() - 0.5) * 2;
+          p.vz = (dz / Math.max(dt, 1e-3)) * 0.15 + (Math.random() - 0.5) * 2;
+          p.m.visible = true;
+        }
+      }
+    }
+  }
+
+  private stepPuffs(dt: number) {
+    for (const p of this.puffs) {
+      if (p.age > 0.9) {
+        p.m.visible = false;
+        continue;
+      }
+      p.age += dt;
+      p.m.position.x += p.vx * dt;
+      p.m.position.z += p.vz * dt;
+      p.m.position.y += dt * 1.2;
+      const k = Math.min(1, p.age / 0.9);
+      p.m.scale.setScalar(0.5 + k * 1.5);
+      (p.m.material as THREE.MeshLambertMaterial).opacity = 0.35 * (1 - k);
+    }
   }
 
   private keep<T extends { dispose: () => void }>(x: T): T {
@@ -252,7 +357,7 @@ export class RallyView {
       m.castShadow = true;
     }
 
-    // start line: a checkered strip and a gantry
+    // start line: a checkered strip and a gantry (an open track: a second one, red, over the finish)
     const cv = document.createElement("canvas");
     cv.width = 16;
     cv.height = 2;
@@ -265,32 +370,51 @@ export class RallyView {
     const tex = this.keep(new THREE.CanvasTexture(cv));
     tex.magFilter = THREE.NearestFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
-    const h0 = Math.atan2(t.tx[0], t.tz[0]);
-    const strip = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(ROAD_HALF * 2, 2)), this.keep(new THREE.MeshLambertMaterial({ map: tex })));
-    strip.rotation.x = -Math.PI / 2;
-    strip.rotation.z = h0;
-    strip.position.set(t.xs[0], 0.14, t.zs[0]);
-    strip.receiveShadow = true;
-    this.scene.add(strip);
-    const gantry = new THREE.Group();
+    const stripGeo = this.keep(new THREE.PlaneGeometry(ROAD_HALF * 2, 2));
+    const stripMat = this.keep(new THREE.MeshLambertMaterial({ map: tex }));
     const postMat = this.keep(lambert(0x333a44));
     const postGeo = this.keep(new THREE.BoxGeometry(0.6, 7, 0.6));
-    for (const s of [1, -1]) {
-      const p = new THREE.Mesh(postGeo, postMat);
-      p.position.set(s * (ROAD_HALF + 2), 3.5, 0);
-      p.castShadow = true;
-      gantry.add(p);
+    const beamGeo = this.keep(new THREE.BoxGeometry(ROAD_HALF * 2 + 5, 1.4, 0.5));
+    const gate = (i: number, beamColor: number) => {
+      const h0 = Math.atan2(t.tx[i], t.tz[i]);
+      const strip = new THREE.Mesh(stripGeo, stripMat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.rotation.z = h0;
+      strip.position.set(t.xs[i], 0.14, t.zs[i]);
+      strip.receiveShadow = true;
+      this.scene.add(strip);
+      const gantry = new THREE.Group();
+      for (const s of [1, -1]) {
+        const p = new THREE.Mesh(postGeo, postMat);
+        p.position.set(s * (ROAD_HALF + 2), 3.5, 0);
+        p.castShadow = true;
+        gantry.add(p);
+      }
+      const beam = new THREE.Mesh(beamGeo, this.keep(lambert(beamColor)));
+      beam.position.y = 7;
+      beam.castShadow = true;
+      gantry.add(beam);
+      gantry.position.set(t.xs[i], 0, t.zs[i]);
+      gantry.rotation.y = h0;
+      this.scene.add(gantry);
+    };
+    gate(t.start, 0xc4b550);
+    if (!t.closed) {
+      gate(t.finish, 0xd23c3c);
+      // the barrier across the road at both ends
+      const endGeo = this.keep(new THREE.BoxGeometry(WALL * 2 + 1, 1.1, 0.9));
+      const endMat = this.keep(lambert(tyreA.getHex()));
+      for (const i of [0, t.n - 1]) {
+        const w = new THREE.Mesh(endGeo, endMat);
+        w.position.set(t.xs[i], 0.55, t.zs[i]);
+        w.rotation.y = Math.atan2(t.tx[i], t.tz[i]);
+        w.castShadow = true;
+        this.scene.add(w);
+      }
     }
-    const beam = new THREE.Mesh(this.keep(new THREE.BoxGeometry(ROAD_HALF * 2 + 5, 1.4, 0.5)), this.keep(lambert(0xc4b550)));
-    beam.position.y = 7;
-    beam.castShadow = true;
-    gantry.add(beam);
-    gantry.position.set(t.xs[0], 0, t.zs[0]);
-    gantry.rotation.y = h0;
-    this.scene.add(gantry);
 
     // scenery, kept away from the barrier
-    const r = rng(t.def.id === "meadow" ? 7 : 11);
+    const r = rng(t.def.seed ?? (t.def.id === "meadow" ? 7 : 11));
     const spots: [number, number, number][] = [];
     const clear = (x: number, z: number, gap: number) => {
       for (let i = 0; i < t.n; i += 3) {
@@ -300,10 +424,11 @@ export class RallyView {
       }
       return true;
     };
+    const city = th.props === "city";
     for (let k = 0; k < 2400 && spots.length < 340; k++) {
       const x = minX - 120 + r() * (maxX - minX + 240);
       const z = minZ - 120 + r() * (maxZ - minZ + 240);
-      if (clear(x, z, WALL + 5)) spots.push([x, z, 0.7 + r() * 0.9]);
+      if (clear(x, z, city ? WALL + 13 : WALL + 5)) spots.push([x, z, 0.7 + r() * 0.9]);
     }
     const dummy = new THREE.Object3D();
     const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, place: (i: number, d: THREE.Object3D) => void) => {
@@ -317,7 +442,38 @@ export class RallyView {
       m.receiveShadow = true;
       this.scene.add(m);
     };
-    if (th.props === "trees") {
+    if (city) {
+      // blocks of flats and towers, in a few greys and sandstones; windows are just darker bands
+      const palette = [0xb7b2a8, 0x8f969e, 0xc9b79a, 0x6f7781, 0xd8d2c4, 0x9aa7b4].map((c) => new THREE.Color(c));
+      const m = new THREE.InstancedMesh(this.keep(new THREE.BoxGeometry(1, 1, 1)), this.keep(new THREE.MeshLambertMaterial({ flatShading: true })), spots.length);
+      spots.forEach(([x, z, s], i) => {
+        const tall = r() < 0.18 ? 50 + r() * 60 : 10 + r() * 26;
+        dummy.position.set(x, tall / 2, z);
+        dummy.scale.set(14 * s, tall, 14 * s * (0.7 + r() * 0.6));
+        dummy.rotation.set(0, Math.round(r() * 3) * (Math.PI / 2) + 0.1 * (r() - 0.5), 0);
+        dummy.updateMatrix();
+        m.setMatrixAt(i, dummy.matrix);
+        m.setColorAt(i, palette[Math.floor(r() * palette.length)]);
+      });
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.scene.add(m);
+      // street lamps along the road
+      const poleGeo = this.keep(new THREE.BoxGeometry(0.3, 6, 0.3));
+      const lampGeo = this.keep(new THREE.BoxGeometry(0.9, 0.3, 0.5));
+      const poleMat = this.keep(lambert(0x40464e));
+      const lampMat = this.keep(new THREE.MeshBasicMaterial({ color: 0xfff1b8 }));
+      for (let i = 0; i < t.n; i += 30)
+        for (const side of [1, -1]) {
+          const ox = t.tz[i] * side * (WALL + 1.2);
+          const oz = -t.tx[i] * side * (WALL + 1.2);
+          const pole = new THREE.Mesh(poleGeo, poleMat);
+          pole.position.set(t.xs[i] + ox, 3, t.zs[i] + oz);
+          const lamp = new THREE.Mesh(lampGeo, lampMat);
+          lamp.position.set(t.xs[i] + ox * 0.93, 6, t.zs[i] + oz * 0.93);
+          this.scene.add(pole, lamp);
+        }
+    } else if (th.props === "trees") {
       instanced(new THREE.CylinderGeometry(0.35, 0.45, 2, 5), lambert(0x6b4a2b), (i, d) => {
         const [x, z, s] = spots[i];
         d.position.set(x, s, z);
@@ -380,22 +536,29 @@ export class RallyView {
           w.rotation.x += spin;
           w.rotation.y = w.userData.front ? (c.steer ?? 0) * 0.45 : 0;
         }
+      if (!c.ghost) this.skidAndSmoke(c, dt);
     }
+    this.stepPuffs(dt);
     for (const [k, g] of this.cars)
       if (!seen.has(k)) {
         this.scene.remove(g);
         disposeTree(g);
         this.cars.delete(k);
+        this.skidFrom.delete(k);
       }
 
-    // chase camera
-    const fx = Math.sin(me.h);
-    const fz = Math.cos(me.h);
+    // chase camera: behind the car, swung round towards where it is going, so in a drift you see it slide sideways
     const sp = me.speed ?? 0;
-    const want = new THREE.Vector3(me.x - fx * 9, 3.8 + sp * 0.02, me.z - fz * 9);
+    let want = me.h;
+    if (me.vh !== undefined && sp > 4) want = me.h + angDiff(me.vh, me.h) * 0.6;
+    if (!this.camReady) this.camH = want;
+    this.camH += angDiff(want, this.camH) * (1 - Math.exp(-dt * 5));
+    const fx = Math.sin(this.camH);
+    const fz = Math.cos(this.camH);
+    const pos = new THREE.Vector3(me.x - fx * 9, 3.8 + sp * 0.02, me.z - fz * 9);
     const look = new THREE.Vector3(me.x + fx * 6, 1.2, me.z + fz * 6);
     const k = this.camReady ? 1 - Math.exp(-dt * 7) : 1;
-    this.camPos.lerp(want, k);
+    this.camPos.lerp(pos, k);
     this.camLook.lerp(look, k);
     this.camReady = true;
     this.camera.position.copy(this.camPos);
@@ -410,12 +573,31 @@ export class RallyView {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** A new run on the same track (Hot Seat): wipe the tyre marks and put the camera straight behind the car. */
+  reset() {
+    if (this.skids) this.skids.count = 0;
+    this.skidNext = 0;
+    this.skidFrom.clear();
+    for (const p of this.puffs) {
+      p.age = 9;
+      p.m.visible = false;
+    }
+    this.camReady = false;
+  }
+
   dispose() {
     for (const g of this.cars.values()) disposeTree(g);
     this.cars.clear();
     for (const d of this.disposables) d.dispose();
     this.renderer.dispose();
   }
+}
+
+function angDiff(a: number, b: number) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
 }
 
 function disposeTree(o: THREE.Object3D) {

@@ -332,6 +332,37 @@ function useFullscreen(ref: RefObject<HTMLElement | null>) {
   return { on, can, toggle };
 }
 
+/** Boards in groups (Board.group / Board.sub): a big button per group, small ones for the boards in it. */
+function GroupedTabs({ boards, board, onPick }: { boards: Board[]; board: Board; onPick: (id: string) => void }) {
+  const groups = [...new Set(boards.map((b) => b.group ?? b.label))];
+  const inGroup = boards.filter((b) => b.group === board.group);
+  // switching group keeps the small choice (same lap count on another track) when it exists there
+  const pickGroup = (g: string) => {
+    const there = boards.filter((b) => b.group === g);
+    onPick((there.find((b) => b.sub === board.sub) ?? there[0]).id);
+  };
+  return (
+    <>
+      <div className="k-lbtabs big" role="group" aria-label="Leaderboard">
+        {groups.map((g) => (
+          <button key={g} type="button" aria-pressed={g === board.group} onClick={() => pickGroup(g)}>
+            {g}
+          </button>
+        ))}
+      </div>
+      {inGroup.length > 1 && (
+        <div className="k-lbtabs sub" role="group" aria-label={`${board.group}: which board`}>
+          {inGroup.map((b) => (
+            <button key={b.id} type="button" aria-pressed={b.id === board.id} onClick={() => onPick(b.id)}>
+              {b.sub ?? b.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 function Leaderboard({
   boards,
   board,
@@ -350,14 +381,18 @@ function Leaderboard({
       <h3 className="k-h3" id="arc-lb-h">
         Leaderboard{rows.length > 0 && <span className="k-dim"> top {rows.length}</span>}
       </h3>
-      {boards.length > 1 && (
-        <div className="k-lbtabs" role="group" aria-label="Leaderboard">
-          {boards.map((b) => (
-            <button key={b.id} type="button" aria-pressed={b.id === board.id} onClick={() => onPick(b.id)}>
-              {b.label}
-            </button>
-          ))}
-        </div>
+      {boards.length > 1 && board.group !== undefined ? (
+        <GroupedTabs boards={boards} board={board} onPick={onPick} />
+      ) : (
+        boards.length > 1 && (
+          <div className="k-lbtabs" role="group" aria-label="Leaderboard">
+            {boards.map((b) => (
+              <button key={b.id} type="button" aria-pressed={b.id === board.id} onClick={() => onPick(b.id)}>
+                {b.label}
+              </button>
+            ))}
+          </div>
+        )
       )}
       {loading ? (
         <div className="arc-lb-skel">

@@ -30,11 +30,13 @@ export interface RoomLobbyProps {
   onLeave: () => void;
   /** Optional: a short line under the Start button while it is disabled (e.g. "Waiting for one more player"). */
   startHint?: string;
+  /** What the room is called above the title (default "Versus room"). */
+  kind?: string;
   /** Game-specific host settings, shown to the host only. */
   children?: ReactNode;
 }
 
-export function RoomLobby({ room, gameId, title, canStart, onStart, onLeave, startHint, children }: RoomLobbyProps) {
+export function RoomLobby({ room, gameId, title, canStart, onStart, onLeave, startHint, kind = "Versus room", children }: RoomLobbyProps) {
   const host = room.role === "host";
   const hostName = room.host?.name ?? "the host";
   const down = room.status === "closed" || room.status === "error";
@@ -44,7 +46,7 @@ export function RoomLobby({ room, gameId, title, canStart, onStart, onLeave, sta
     <section className="arc-room" aria-labelledby="arc-room-h">
       <header className="arc-room-head">
         <div>
-          <p className="arc-room-kicker">{host ? "Your Versus room" : "Versus room"}</p>
+          <p className="arc-room-kicker">{host ? `Your ${kind.toLowerCase()}` : kind}</p>
           <h2 id="arc-room-h">{title}</h2>
         </div>
         <button type="button" className="btn ghost arc-room-leave" onClick={onLeave}>
