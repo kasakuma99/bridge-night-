@@ -2,7 +2,7 @@
    Low-poly and rendered at a low resolution, scaled up with hard pixels (the same look as Chum's Revenge).
    World (x, z) from ./logic.ts maps straight onto three's (x, z); y is up. */
 import * as THREE from "three";
-import { GRASS_FROM, ROAD_HALF, WALL, type Track } from "./logic";
+import { GRASS_FROM, PAD, ROAD_HALF, WALL, type Track } from "./logic";
 
 /** Internal render height in pixels; the width follows the canvas aspect. */
 const RES_H = 400;
@@ -215,6 +215,35 @@ export class RallyView {
     const line = new THREE.Color(0xe8e2c8);
     const lineMesh = add(ribbon(t, -0.18, 0.18, 0.12, (i) => (Math.floor(i / 4) % 2 ? line : road)), vc);
     lineMesh.renderOrder = 1;
+    // boost pads: glowing chevrons pointing the way you drive (unlit, so they read in any light)
+    if (t.pads.length) {
+      const pc = document.createElement("canvas");
+      pc.width = 16;
+      pc.height = 24;
+      const px = pc.getContext("2d")!;
+      px.fillStyle = "#0b4f73";
+      px.fillRect(0, 0, 16, 24);
+      px.fillStyle = "#5fe0ff";
+      // the canvas top is the back of the pad, so the chevrons point down the canvas
+      for (const y0 of [2, 10, 18])
+        for (let k = 0; k < 4; k++) {
+          px.fillRect(1 + k * 2, y0 + k, 2, 2);
+          px.fillRect(13 - k * 2, y0 + k, 2, 2);
+        }
+      const ptex = this.keep(new THREE.CanvasTexture(pc));
+      ptex.magFilter = THREE.NearestFilter;
+      ptex.colorSpace = THREE.SRGBColorSpace;
+      const padGeo = this.keep(new THREE.PlaneGeometry(PAD.halfWidth * 2, PAD.halfLen * 2));
+      const padMat = this.keep(new THREE.MeshBasicMaterial({ map: ptex }));
+      for (const p of t.pads) {
+        const m = new THREE.Mesh(padGeo, padMat);
+        m.rotation.x = -Math.PI / 2;
+        m.rotation.z = Math.atan2(t.tx[p.i], t.tz[p.i]);
+        m.position.set(t.xs[p.i] + t.tz[p.i] * p.lat, 0.13, t.zs[p.i] - t.tx[p.i] * p.lat);
+        m.renderOrder = 2;
+        this.scene.add(m);
+      }
+    }
     // barriers: tyre walls in two colours
     const tyreA = new THREE.Color(th.props === "trees" ? 0x2c64c8 : 0x8a2f1f);
     const tyreB = new THREE.Color(0xeeeeee);

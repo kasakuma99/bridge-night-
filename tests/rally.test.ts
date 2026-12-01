@@ -2,11 +2,15 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { RALLY } from "../src/minigames/rally";
 import {
+  BOOST,
+  CAR,
   LAPS,
+  LAP_CHOICES,
   MAX_MS,
   NO_INPUT,
   WALL,
   botInput,
+  collide,
   formatTime,
   ghostAt,
   ghostPush,
@@ -18,6 +22,7 @@ import {
   parseState,
   pubOf,
   respawn,
+  speedOf,
   standings,
   stepCar,
   vsAddPlayers,
@@ -97,9 +102,11 @@ describe("rally tracks", () => {
   });
 
   it("boards match the migration", () => {
-    const sql = readFileSync("supabase/migrations/20261130120000_rally.sql", "utf8");
+    const sql = ["20261130120000_rally.sql", "20261201120000_rally_laps.sql"].map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).join("\n");
     const boards = RALLY[0].boards;
-    expect(boards.map((b) => b.id)).toEqual(TRACK_DEFS.map((d) => boardOf(d.id)));
+    expect(boards.map((b) => b.id)).toEqual(TRACK_DEFS.flatMap((d) => LAP_CHOICES.map((n) => boardOf(d.id, n))));
+    expect(boardOf("meadow")).toBe("rally-meadow"); // three laps keeps the first board, and its times
+    expect(new Set(boards.map((b) => b.id)).size).toBe(boards.length);
     for (const b of boards) {
       expect(b.lowerIsBetter).toBe(true);
       expect(b.maxScore).toBe(MAX_MS);
@@ -188,5 +195,89 @@ describe("rally versus", () => {
     const c = newCar(t, 0);
     c.x = 1.23456;
     expect(pubOf(c)[0]).toBe(1.2);
+  });
+});
+
+describe("rally boost pads", () => {
+  it.each(TRACK_DEFS.map((d) => d.id))("%s: has pads on the road", (id) => {
+    const t = getTrack(id);
+    expect(t.pads.length).toBeGreaterThan(0);
+    for (const p of t.pads) expect(Math.abs(p.lat)).toBeLessThan(5);
+  });
+
+  it("driving over a pad boosts you past the normal top speed", () => {
+    const t = getTrack("meadow");
+    const c = newCar(t, 0);
+    respawn(t, c); // on the centre line: the first pad is on it, down the start straight
+    let boosted = false;
+    let top = 0;
+    for (let k = 0; k < 60 * 30; k++) {
+      if (stepCar(t, c, { ...NO_INPUT, gas: true }, 1 / 60).includes("boost")) boosted = true;
+      top = Math.max(top, speedOf(c));
+      if (c.dist > 140) break;
+    }
+    expect(boosted).toBe(true);
+    expect(top).toBeGreaterThan(CAR.vmax * 0.6);
+    expect(top).toBeLessThanOrEqual(CAR.vmax * BOOST.top + 0.5);
+  });
+
+  it("a boost wears off", () => {
+    const t = getTrack("meadow");
+    const c = newCar(t, 0);
+    c.boost = BOOST.time;
+    for (let k = 0; k < 60 * 3; k++) stepCar(t, c, NO_INPUT, 1 / 60);
+    expect(c.boost).toBe(0);
+  });
+});
+
+describe("rally collisions", () => {
+  it("pushes your car out of another and slows you when you ram it", () => {
+    const t = getTrack("meadow");
+    const c = newCar(t, 0);
+    c.vx = Math.sin(c.h) * 30;
+    c.vz = Math.cos(c.h) * 30;
+    // a stopped car 3 m ahead, nose to tail overlapping
+    const o = { x: c.x + Math.sin(c.h) * 3, z: c.z + Math.cos(c.h) * 3, h: c.h, vx: 0, vz: 0 };
+    const hit = collide(c, o);
+    expect(hit).toBeGreaterThan(25);
+    expect(speedOf(c)).toBeLessThan(15);
+    expect(collide(c, o)).toBe(0); // pushed clear
+  });
+
+  it("cars side by side on the grid don't touch", () => {
+    const t = getTrack("meadow");
+    const a = newCar(t, 0);
+    const b = newCar(t, 1);
+    expect(collide(a, b)).toBe(0);
+  });
+
+  it("each side takes half: a car alongside at the same speed is just nudged", () => {
+    const t = getTrack("canyon");
+    const c = newCar(t, 0);
+    c.vx = Math.sin(c.h) * 20;
+    c.vz = Math.cos(c.h) * 20;
+    const o = { x: c.x + Math.cos(c.h) * 1.8, z: c.z - Math.sin(c.h) * 1.8, h: c.h, vx: c.vx, vz: c.vz };
+    collide(c, o);
+    expect(speedOf(c)).toBeCloseTo(20, 0);
+  });
+});
+
+describe("rally speed", () => {
+  it("speed from a boost lasts down a straight, and turning scrubs it off", () => {
+    const t = getTrack("meadow");
+    const straight = newCar(t, 0);
+    const turning = newCar(t, 0);
+    for (const c of [straight, turning]) {
+      respawn(t, c);
+      c.vx = Math.sin(c.h) * CAR.vmax * BOOST.top;
+      c.vz = Math.cos(c.h) * CAR.vmax * BOOST.top;
+    }
+    for (let k = 0; k < 60; k++) {
+      stepCar(t, straight, { ...NO_INPUT, gas: true }, 1 / 60);
+      stepCar(t, turning, { ...NO_INPUT, gas: true, left: true }, 1 / 60);
+    }
+    // a second later, still well over the normal top speed going straight
+    expect(speedOf(straight)).toBeGreaterThan(CAR.vmax * 1.2);
+    expect(speedOf(turning)).toBeLessThan(speedOf(straight) - 8);
   });
 });

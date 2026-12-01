@@ -30,13 +30,15 @@ function loadSetup(): Setup {
 
 interface Result {
   track: TrackId;
+  /** How many laps the race was. */
+  lapCount: number;
   ms: number;
   laps: number[];
   /** Your best before this race (null = first time). */
   before: number | null;
 }
 
-type View = { k: "setup" } | { k: "solo"; track: TrackId; round: number } | { k: "done"; r: Result } | { k: "host" } | { k: "join"; code: string };
+type View = { k: "setup" } | { k: "solo"; track: TrackId; laps: number; round: number } | { k: "done"; r: Result } | { k: "host" } | { k: "join"; code: string };
 
 export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: MinigameProps) {
   const [setup, setSetup] = useState(loadSetup);
@@ -59,23 +61,23 @@ export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: Minig
   }
 
   const round = useRef(0);
-  const startSolo = (track: TrackId) => {
+  const startSolo = (track: TrackId, laps: number) => {
     round.current += 1;
-    setView({ k: "solo", track, round: round.current });
+    setView({ k: "solo", track, laps, round: round.current });
   };
   const start = (s: Setup) => {
     setSetup(s);
-    if (s.mode === "solo") startSolo(s.track);
+    if (s.mode === "solo") startSolo(s.track, s.laps);
     else setView({ k: "host" });
   };
   const toSetup = () => setView({ k: "setup" });
 
   const finishSolo = useCallback(
-    (track: TrackId, ms: number, laps: number[], frames: number[]) => {
-      const old = loadGhost(track);
-      if (!old || ms < old.ms) writeLocal(ghostKey(track), JSON.stringify({ track, ms, f: frames } satisfies Ghost));
-      if (ms >= minRaceMs(getTrack(track))) onScore(boardOf(track), ms);
-      window.setTimeout(() => setView({ k: "done", r: { track, ms, laps, before: old?.ms ?? null } }), 1400);
+    (track: TrackId, lapCount: number, ms: number, laps: number[], frames: number[]) => {
+      const old = loadGhost(track, lapCount);
+      if (!old || ms < old.ms) writeLocal(ghostKey(track, lapCount), JSON.stringify({ track, ms, f: frames } satisfies Ghost));
+      if (ms >= minRaceMs(getTrack(track), lapCount)) onScore(boardOf(track, lapCount), ms);
+      window.setTimeout(() => setView({ k: "done", r: { track, lapCount, ms, laps, before: old?.ms ?? null } }), 1400);
     },
     [onScore],
   );
@@ -85,9 +87,9 @@ export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: Minig
   function screen() {
     switch (view.k) {
       case "solo":
-        return <Solo key={view.round} track={view.track} ghostOn={setup.ghost} onDone={finishSolo} onRestart={() => startSolo(view.track)} onQuit={toSetup} />;
+        return <Solo key={view.round} track={view.track} laps={view.laps} ghostOn={setup.ghost} onDone={finishSolo} onRestart={() => startSolo(view.track, view.laps)} onQuit={toSetup} />;
       case "done":
-        return <SoloResult r={view.r} onAgain={() => startSolo(view.r.track)} onSetup={toSetup} onExit={onExit} />;
+        return <SoloResult r={view.r} onAgain={() => startSolo(view.r.track, view.r.lapCount)} onSetup={toSetup} onExit={onExit} />;
       case "host":
         return <VersusHost setup={setup} onSetup={(s) => setSetup(s)} onLeave={toSetup} onPlay={() => onPlayRef.current?.()} />;
       case "join":
@@ -98,16 +100,16 @@ export default function BridgeRally({ onScore, onExit, onPlay, joinCode }: Minig
   }
 }
 
-function Solo({ track, ghostOn, onDone, onRestart, onQuit }: { track: TrackId; ghostOn: boolean; onDone: (t: TrackId, ms: number, laps: number[], frames: number[]) => void; onRestart: () => void; onQuit: () => void }) {
-  const ghost = useMemo(() => (ghostOn ? loadGhost(track) : null), [ghostOn, track]);
+function Solo({ track, laps, ghostOn, onDone, onRestart, onQuit }: { track: TrackId; laps: number; ghostOn: boolean; onDone: (t: TrackId, lapCount: number, ms: number, laps: number[], frames: number[]) => void; onRestart: () => void; onQuit: () => void }) {
+  const ghost = useMemo(() => (ghostOn ? loadGhost(track, laps) : null), [ghostOn, track, laps]);
   return (
     <Race
       trackId={track}
-      laps={LAPS}
+      laps={laps}
       slot={0}
       ghost={ghost}
       pausable
-      onFinish={(c, frames) => onDone(track, c.finished ?? 0, [...c.laps], [...frames])}
+      onFinish={(c, frames) => onDone(track, laps, c.finished ?? 0, [...c.laps], [...frames])}
       onRestart={onRestart}
       onQuit={onQuit}
     />
@@ -120,7 +122,9 @@ function SoloResult({ r, onAgain, onSetup, onExit }: { r: Result; onAgain: () =>
   const bestLap = Math.min(...r.laps);
   return (
     <div className="arc-stage arc-rl-card">
-      <span className="arc-kicker">{def.name} · finished</span>
+      <span className="arc-kicker">
+        {def.name} · {r.lapCount} {r.lapCount === 1 ? "lap" : "laps"} · finished
+      </span>
       <p className="arc-rl-big num">{formatTime(r.ms)}</p>
       <p className={"arc-rl-pb" + (pb ? " is-pb" : "")}>
         {pb ? (
@@ -161,7 +165,7 @@ function SetupScreen({ setup, onStart, onExit }: { setup: Setup; onStart: (s: Se
     <div className="arc-stage arc-rl-card arc-rl-setup">
       <h2 className="arc-rl-title">Bridge Rally</h2>
       <p className="sub">
-        Three laps, low-poly, flat out. Solo: set a time for the leaderboard and race your own ghost. Versus: everyone in the room races at once.
+        Low-poly, flat out. Hit the blue pads for a burst of speed. Solo: set a time and race your own ghost. Versus: everyone in the room races at once, and you can bump each other.
       </p>
       <div className="arc-rl-modes" role="radiogroup" aria-label="Mode">
         <button type="button" role="radio" aria-checked={solo} onClick={() => setS({ ...s, mode: "solo" })}>
@@ -171,13 +175,12 @@ function SetupScreen({ setup, onStart, onExit }: { setup: Setup; onStart: (s: Se
           <b>Versus</b> A live race with friends
         </button>
       </div>
-      <TrackPicker value={s.track} onPick={(track) => setS({ ...s, track })} showBest />
-      {solo ? (
+      <TrackPicker value={s.track} onPick={(track) => setS({ ...s, track })} showBest laps={s.laps} />
+      <LapPicker value={s.laps} onPick={(laps) => setS({ ...s, laps })} />
+      {solo && (
         <label className="arc-rl-check">
-          <input type="checkbox" checked={s.ghost} onChange={(e) => setS({ ...s, ghost: e.target.checked })} /> Race against my ghost (my best run on this track)
+          <input type="checkbox" checked={s.ghost} onChange={(e) => setS({ ...s, ghost: e.target.checked })} /> Race against my ghost (my best run on this track and lap count)
         </label>
-      ) : (
-        <LapPicker value={s.laps} onPick={(laps) => setS({ ...s, laps })} />
       )}
       <div className="arc-rl-row">
         <button className="btn pri" onClick={() => onStart(s)} autoFocus>
@@ -187,7 +190,7 @@ function SetupScreen({ setup, onStart, onExit }: { setup: Setup; onStart: (s: Se
           Back
         </button>
       </div>
-      <p className="arc-rl-note">Keyboard, or the buttons on screen on a phone. Versus times don't go on the leaderboard; solo times do.</p>
+      <p className="arc-rl-note">Keyboard, or the buttons on screen on a phone. Solo times go on the leaderboard, one for each track and lap count. Versus races don't.</p>
     </div>
   );
 }

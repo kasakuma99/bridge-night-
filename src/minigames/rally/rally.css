@@ -17,6 +17,7 @@
 .arc-rl-time small.behind { color: #ff8f7a; opacity: 1; }
 .arc-rl-speed { position: absolute; right: 14px; bottom: 10px; display: grid; justify-items: end; font-size: 2.6em; line-height: 1; }
 .arc-rl-speed small { font-size: .3em; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.arc-rl-speed.is-boost { color: #5fe0ff; text-shadow: 0 0 10px rgba(95, 224, 255, .7); }
 .arc-rl-map { position: absolute; right: 10px; top: 10px; width: clamp(72px, 14cqi, 150px); height: auto; background: rgba(0, 0, 0, .35); }
 .arc-rl-map path { fill: none; stroke: rgba(255, 255, 255, .85); stroke-width: 3; stroke-linejoin: round; }
 .arc-rl-count { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-size: clamp(56px, 14cqi, 180px); line-height: 1; color: #fff; }
@@ -26,18 +27,33 @@
 .arc-rl-warn { position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); margin: 0; padding: 4px 14px; background: rgba(160, 20, 20, .8); font-size: 1.2em; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 .arc-rl-warn.soft { background: rgba(0, 0, 0, .55); font-size: .95em; }
 
-/* touch controls: only on touch screens */
+/* touch controls: only on touch screens, outside the picture so nothing covers the road.
+   Portrait: the screen full width, steering under it on the left, pedals on the right.
+   Landscape: steering left of the screen, pedals right of it, the screen as big as the height allows. */
+.arc-rl-play { display: contents; }
 .arc-rl-touch { display: none; }
 @media (pointer: coarse) {
-  .arc-rl-touch { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 8px; pointer-events: none; }
-  .arc-rl-touch > div { display: flex; gap: 8px; }
-  .arc-rl-pad { pointer-events: auto; display: grid; place-items: center; width: clamp(48px, 13cqi, 84px); aspect-ratio: 1; border: 2px solid rgba(255, 255, 255, .5); background: rgba(0, 0, 0, .35); color: #fff; touch-action: none; -webkit-tap-highlight-color: transparent; }
-  .arc-rl-pad:active { background: rgba(255, 255, 255, .25); }
+  .arc-rl-play { display: grid; width: 100%; gap: 10px; user-select: none; -webkit-user-select: none; }
+  .arc-rl-touch { display: flex; gap: 8px; touch-action: none; }
+  .arc-rl-pad { display: grid; place-items: center; width: var(--rl-pad); aspect-ratio: 1; border: 2px solid var(--color-line2); background: var(--color-s2); color: var(--color-ink); touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .arc-rl-pad:active { background: var(--color-ice); color: #000; }
   .arc-rl-pad svg { width: 55%; height: 55%; }
   .arc-rl-pad.is-gas { border-color: #6fe39a; }
-  .arc-rl-pad.is-drift { width: clamp(40px, 10cqi, 64px); }
-  .arc-rl-speed { bottom: auto; top: 40%; }
+  .arc-rl-pad.is-brake { border-color: #ff8f7a; }
   .arc-rl-keys { display: none; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .arc-rl-play { --rl-pad: clamp(52px, 16vw, 92px); grid-template-columns: auto auto; grid-template-areas: "screen screen" "steer pedals"; justify-content: space-between; }
+  .arc-rl-play .arc-rl-screen { grid-area: screen; width: 100%; }
+  .arc-rl-touch.is-steer { grid-area: steer; }
+  .arc-rl-touch.is-pedals { grid-area: pedals; }
+  .arc-rl-pad.is-drift { width: calc(var(--rl-pad) * .8); align-self: end; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .arc-rl-play { --rl-pad: clamp(46px, 9vw, 80px); grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; }
+  .arc-rl-play .arc-rl-screen { width: min(100%, calc((100cqh - 60px) * 16 / 9)); }
+  /* pedals stacked: gas on top where the thumb rests, then brake, then drift */
+  .arc-rl-touch.is-pedals { flex-direction: column-reverse; }
 }
 
 /* pause, and "waiting for the others" after the line */

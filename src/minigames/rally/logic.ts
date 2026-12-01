@@ -22,6 +22,8 @@ export interface TrackDef {
   blurb: string;
   /** Control points of the closed loop, in driving order. The start line is at the first one. */
   points: [number, number][];
+  /** Boost pads: [metres after the start line, metres from the centre line (+ = left)]. */
+  pads?: [number, number][];
   theme: Theme;
 }
 
@@ -38,6 +40,14 @@ export interface Track {
   n: number;
   /** One lap, metres. */
   length: number;
+  /** Boost pads (from def.pads). */
+  pads: Pad[];
+}
+
+/** A boost pad: at centre sample i, `lat` metres from the centre line (+ = left). */
+export interface Pad {
+  i: number;
+  lat: number;
 }
 
 /** Half the width of the tarmac. */
@@ -48,6 +58,19 @@ export const GRASS_FROM = ROAD_HALF + 0.6;
 export const WALL = 14;
 export const SAMPLE_STEP = 1;
 export const LAPS = 3;
+/** The lap counts you can race. Each has its own leaderboard per track. */
+export const LAP_CHOICES = [1, 3, 5];
+
+/** Boost pads: half their length and width (metres), and what driving over one does. */
+export const PAD = { halfLen: 3, halfWidth: 2.2 };
+export const BOOST = {
+  /** Seconds of boost from one pad. */
+  time: 1.5,
+  /** Top speed while boosting, times the normal top speed. */
+  top: 1.3,
+  /** Extra push forward, m/s². */
+  push: 24,
+};
 
 /* ---------- centripetal Catmull-Rom through the points ---------- */
 
@@ -119,7 +142,14 @@ export function buildTrack(def: TrackDef): Track {
     tx[i] = dx / l;
     tz[i] = dz / l;
   }
-  return { def, xs, zs, tx, tz, s, n, length: total };
+  const t: Track = { def, xs, zs, tx, tz, s, n, length: total, pads: [] };
+  t.pads = placePads(t);
+  return t;
+}
+
+/** The boost pads of a track, from its def (metres along the lap -> nearest sample). */
+export function placePads(t: Track): Pad[] {
+  return (t.def.pads ?? []).map(([m, lat]) => ({ i: wrap(Math.round(m / SAMPLE_STEP), t.n), lat }));
 }
 
 /** Wrap a sample index into 0..n-1. */
@@ -204,6 +234,8 @@ export interface Car {
   offroad: boolean;
   /** Seconds spent driving the wrong way (shown after a moment). */
   wrongT: number;
+  /** Seconds of boost left (from a pad). */
+  boost: number;
 }
 
 export const CAR = {
@@ -221,6 +253,12 @@ export const CAR = {
   grip: 7,
   gripGrass: 4,
   gripDrift: 1.6,
+  /** Speed above the top speed (from a boost) bleeds away this slowly on tarmac (1/s), so a boost lasts down a straight. */
+  overBleed: 0.12,
+  /** On the grass it goes fast. */
+  overBleedGrass: 2.2,
+  /** Steering scrubs speed: at full lock and top speed you lose this share of your speed per second. */
+  turnDrag: 0.3,
 };
 
 /** A car on the grid: slot 0 is on pole, the others two by two behind it. */
@@ -231,12 +269,12 @@ export function newCar(t: Track, slot = 0): Car {
   // left of the driving direction is (tz, -tx), the same axis lateral() uses
   const x = t.xs[i] + t.tz[i] * side;
   const z = t.zs[i] - t.tx[i] * side;
-  return { x, z, h: headingAt(t, i), vx: 0, vz: 0, steer: 0, idx: i, dist: -back, lap: 0, t: 0, lapStart: 0, laps: [], finished: null, offroad: false, wrongT: 0 };
+  return { x, z, h: headingAt(t, i), vx: 0, vz: 0, steer: 0, idx: i, dist: -back, lap: 0, t: 0, lapStart: 0, laps: [], finished: null, offroad: false, wrongT: 0, boost: 0 };
 }
 
 export const speedOf = (c: Car) => Math.hypot(c.vx, c.vz);
 
-export type CarEvent = "lap" | "finish" | "wall";
+export type CarEvent = "lap" | "finish" | "wall" | "boost";
 
 const PHYS_DT = 1 / 120;
 
@@ -263,7 +301,12 @@ function physics(t: Track, c: Car, inp: Input, dt: number, ev: CarEvent[]) {
   let vl = c.vx * fz - c.vz * fx;
   const lat = Math.abs(lateral(t, c.idx, c.x, c.z));
   c.offroad = lat > GRASS_FROM;
-  const vtop = c.offroad ? CAR.vgrass : CAR.vmax;
+  let vtop = c.offroad ? CAR.vgrass : CAR.vmax;
+  if (c.boost > 0) {
+    c.boost = Math.max(0, c.boost - dt);
+    vtop *= BOOST.top;
+    if (vf >= 0 && vf < vtop) vf += BOOST.push * dt;
+  }
 
   if (inp.gas && !inp.brake) {
     if (vf < vtop) vf += CAR.accel * (1 - Math.max(0, vf) / (vtop + 6)) * dt * (vf < 0 ? 2 : 1);
@@ -271,12 +314,14 @@ function physics(t: Track, c: Car, inp: Input, dt: number, ev: CarEvent[]) {
     if (vf > 0.5) vf -= CAR.brake * dt;
     else if (vf > -CAR.reverse) vf -= CAR.accel * 0.6 * dt;
   }
-  // rolling drag, plus the grass holding you back above its top speed
+  // rolling drag; speed above the top speed (a boost you carried) fades slowly on tarmac, fast on the grass
   vf -= vf * (inp.gas ? 0.05 : 0.35) * dt;
-  if (vf > vtop) vf -= (vf - vtop) * 2.2 * dt;
+  if (vf > vtop) vf -= (vf - vtop) * (c.offroad ? CAR.overBleedGrass : CAR.overBleed) * dt;
 
   const target = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
   c.steer += (target - c.steer) * Math.min(1, dt * 10);
+  // turning costs speed, more the faster you go: straight lines keep it
+  vf -= vf * CAR.turnDrag * Math.abs(c.steer) * Math.min(1, Math.abs(vf) / CAR.vmax) * dt;
   const sp = Math.abs(vf);
   const rate = CAR.turnLow + (CAR.turnHigh - CAR.turnLow) * Math.min(1, sp / CAR.vmax);
   const bite = Math.min(1, sp / 6);
@@ -322,6 +367,21 @@ function progress(t: Track, c: Car, laps: number, ev: CarEvent[]) {
   c.dist += ds;
   c.idx = i;
 
+  // boost pads
+  if (c.boost < BOOST.time - 0.25) {
+    const l = lateral(t, i, c.x, c.z);
+    for (const p of t.pads) {
+      let d = i - p.i;
+      if (d > t.n / 2) d -= t.n;
+      if (d < -t.n / 2) d += t.n;
+      if (Math.abs(d * SAMPLE_STEP) <= PAD.halfLen && Math.abs(l - p.lat) <= PAD.halfWidth) {
+        c.boost = BOOST.time;
+        ev.push("boost");
+        break;
+      }
+    }
+  }
+
   const along = c.vx * t.tx[i] + c.vz * t.tz[i];
   c.wrongT = along < -3 ? c.wrongT + PHYS_DT : Math.max(0, c.wrongT - PHYS_DT * 3);
 
@@ -348,6 +408,54 @@ export function respawn(t: Track, c: Car) {
   c.vz = 0;
   c.steer = 0;
   c.wrongT = 0;
+  c.boost = 0;
+}
+
+/* ---------- cars bumping into each other (Versus) ---------- */
+
+/** Each car is two circles along its length (it is about 2 m wide and 4.5 m long). */
+export const CAR_R = 1.05;
+const CAR_OFF = 1.15;
+
+/** Another car as you see it: where it is, which way it points, how fast it moves. */
+export interface Body {
+  x: number;
+  z: number;
+  h: number;
+  vx: number;
+  vz: number;
+}
+
+/**
+ * Push your car out of another one and share the bump. Only your own car moves (the other player does the same
+ * for theirs on their screen), so each takes half of the impulse. Returns the closing speed (0 = no contact).
+ */
+export function collide(c: Car, o: Body): number {
+  let best = 0;
+  let nx = 0;
+  let nz = 0;
+  for (const a of [CAR_OFF, -CAR_OFF])
+    for (const b of [CAR_OFF, -CAR_OFF]) {
+      const dx = c.x + Math.sin(c.h) * a - (o.x + Math.sin(o.h) * b);
+      const dz = c.z + Math.cos(c.h) * a - (o.z + Math.cos(o.h) * b);
+      const d = Math.hypot(dx, dz);
+      const over = 2 * CAR_R - d;
+      if (over > best) {
+        best = over;
+        // dead centre on top of each other: push sideways
+        nx = d > 1e-6 ? dx / d : Math.cos(c.h);
+        nz = d > 1e-6 ? dz / d : -Math.sin(c.h);
+      }
+    }
+  if (best <= 0) return 0;
+  c.x += nx * best;
+  c.z += nz * best;
+  const vr = (c.vx - o.vx) * nx + (c.vz - o.vz) * nz;
+  if (vr >= 0) return 0;
+  const j = -vr * (1 + 0.3) * 0.5;
+  c.vx += nx * j;
+  c.vz += nz * j;
+  return -vr;
 }
 
 /** A simple driver (tests, and the attract view): aims down the line and slows for corners. */
@@ -375,8 +483,8 @@ export function formatTime(ms: number): string {
 /** Slowest race time a board takes (10 minutes). MUST MATCH the migration. */
 export const MAX_MS = 600_000;
 
-/** A race faster than this can't be real: three laps at top speed, all the way. */
-export const minRaceMs = (t: Track, laps = LAPS) => Math.floor(((t.length * laps) / CAR.vmax) * 1000 * 0.95);
+/** A race faster than this can't be real: every lap at boosted top speed, all the way. */
+export const minRaceMs = (t: Track, laps = LAPS) => Math.floor(((t.length * laps) / (CAR.vmax * BOOST.top)) * 1000 * 0.95);
 
 /* ---------- ghosts: your best run, replayed ---------- */
 

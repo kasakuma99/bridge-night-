@@ -1,21 +1,22 @@
 /* Bridge Rally: pieces of the setup screen used by solo and the Versus lobby. */
 import { useMemo } from "react";
-import { formatTime, parseGhost, type TrackId } from "./logic";
+import { LAPS, LAP_CHOICES, formatTime, parseGhost, type TrackId } from "./logic";
 import { readLocal } from "../trivia/ui";
 import { TRACK_DEFS, getTrack, trackPath } from "./tracks";
 
 export interface Setup {
   mode: "solo" | "versus";
   track: TrackId;
-  /** Versus only; solo is always LAPS (the leaderboard). */
+  /** Solo and Versus. Solo races go on the board for their track and lap count. */
   laps: number;
   ghost: boolean;
 }
 
-export const LAP_CHOICES = [1, 3, 5];
+export { LAP_CHOICES };
 
-export const ghostKey = (t: TrackId) => `bn-rally-ghost:${t}`;
-export const loadGhost = (t: TrackId) => parseGhost(readLocal(ghostKey(t)), t);
+/** Your best run on a track, one per lap count (three laps keeps the old key, so saved ghosts stay). */
+export const ghostKey = (t: TrackId, laps = LAPS) => (laps === LAPS ? `bn-rally-ghost:${t}` : `bn-rally-ghost:${t}:${laps}`);
+export const loadGhost = (t: TrackId, laps = LAPS) => parseGhost(readLocal(ghostKey(t, laps)), t);
 
 /** A small map of a track. */
 export function TrackMap({ track, size = 96 }: { track: TrackId; size?: number }) {
@@ -30,11 +31,11 @@ export function TrackMap({ track, size = 96 }: { track: TrackId; size?: number }
   );
 }
 
-export function TrackPicker({ value, onPick, showBest }: { value: TrackId; onPick: (t: TrackId) => void; showBest?: boolean }) {
+export function TrackPicker({ value, onPick, showBest, laps = LAPS }: { value: TrackId; onPick: (t: TrackId) => void; showBest?: boolean; laps?: number }) {
   return (
     <div className="arc-rl-tracks" role="radiogroup" aria-label="Track">
       {TRACK_DEFS.map((d) => {
-        const best = showBest ? loadGhost(d.id)?.ms : undefined;
+        const best = showBest ? loadGhost(d.id, laps)?.ms : undefined;
         return (
           <button key={d.id} type="button" role="radio" aria-checked={value === d.id} className="arc-rl-track" onClick={() => onPick(d.id)}>
             <TrackMap track={d.id} />
@@ -42,7 +43,7 @@ export function TrackPicker({ value, onPick, showBest }: { value: TrackId; onPic
               <b>{d.name}</b>
               <small>{d.blurb}</small>
               <small className="num">
-                {Math.round(getTrack(d.id).length)} m a lap{best ? ` · your best ${formatTime(best)}` : ""}
+                {Math.round(getTrack(d.id).length)} m a lap{best ? ` · your best ${formatTime(best)} (${laps} ${laps === 1 ? "lap" : "laps"})` : ""}
               </small>
             </span>
           </button>

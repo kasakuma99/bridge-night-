@@ -1,5 +1,6 @@
 /* Bridge Rally Versus: everyone in the room races at the same time, each on their own device (the host too).
-   Nobody can touch anyone: the other cars are shown where they are, a moment late and smoothed (./Race.tsx).
+   The other cars are shown a moment late and smoothed (./Race.tsx), and you bump into them where you see them:
+   each player pushes only their own car and takes half the bump (collide() in ./logic.ts). Finished cars are see-through.
    Players send their position about four times a second and their time at the line; the host collects them and sends
    the room state (positions, finish times) to everyone. The host's browser decides when the race is over. */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -135,7 +136,7 @@ export function VersusHost({ setup, onSetup, onLeave, onPlay }: { setup: Setup; 
         >
           <TrackPicker value={setup.track} onPick={(track) => onSetup({ ...setup, track })} />
           <LapPicker value={setup.laps} onPick={(laps) => onSetup({ ...setup, laps })} />
-          <p className="arc-rl-note">You race too. Everyone drives on their own screen; the others show up as cars with their name.</p>
+          <p className="arc-rl-note">You race too. Everyone drives on their own screen; the others show up as cars with their name, and you can bump into them.</p>
         </RoomLobby>
       </div>
     );

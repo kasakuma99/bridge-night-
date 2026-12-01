@@ -1,9 +1,9 @@
-import { buildTrack, wrap, type Track, type TrackDef, type TrackId } from "./logic";
+import { LAPS, buildTrack, wrap, type Track, type TrackDef, type TrackId } from "./logic";
 
 /**
  * The tracks. Points are metres, in driving order; the start line is at the first point, so put it on a straight.
  * tests/rally.test.ts checks that no two parts of a track come close enough for their barriers to touch,
- * and that the test driver gets round. Board ids: "rally-<id>" (MUST MATCH the migration).
+ * and that the test driver gets round. Boost pads go on straights or gentle bends, not right before a hairpin. Board ids: see boardOf() (MUST MATCH the migrations).
  */
 export const TRACK_DEFS: TrackDef[] = [
   {
@@ -24,6 +24,11 @@ export const TRACK_DEFS: TrackDef[] = [
       [-150, 150],
       [-140, 70],
       [-75, 15],
+    ],
+    pads: [
+      [60, 0],
+      [615, -3.5],
+      [985, 3.5],
     ],
     theme: { sky: 0x9fd3ff, fog: 0xcfe8ff, ground: 0x5c9e3f, road: 0x3b3f46, props: "trees" },
   },
@@ -47,6 +52,11 @@ export const TRACK_DEFS: TrackDef[] = [
       [-95, 15],
       [-45, 10],
     ],
+    pads: [
+      [60, 0],
+      [630, -3.5],
+      [1030, 3.5],
+    ],
     theme: { sky: 0xf6c28b, fog: 0xf3d2a8, ground: 0xc9874a, road: 0x4a4038, props: "rocks" },
   },
 ];
@@ -63,7 +73,8 @@ export function getTrack(id: TrackId): Track {
 }
 
 export const isTrackId = (v: unknown): v is TrackId => TRACK_DEFS.some((d) => d.id === v);
-export const boardOf = (id: TrackId) => `rally-${id}`;
+/** Leaderboard of a track and lap count. Three laps keeps the first board ids ("rally-<id>"), the others are "rally-<id>-<laps>". */
+export const boardOf = (id: TrackId, laps = LAPS) => (laps === LAPS ? `rally-${id}` : `rally-${id}-${laps}`);
 
 /** The track as an SVG path for the mini map: points every few metres, scaled into a box of `size`. */
 export function trackPath(t: Track, size: number, pad = 6): { d: string; map: (x: number, z: number) => [number, number] } {

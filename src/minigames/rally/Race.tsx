@@ -8,6 +8,7 @@ import {
   NO_INPUT,
   angleDiff,
   botInput,
+  collide,
   formatTime,
   ghostAt,
   ghostPush,
@@ -15,6 +16,7 @@ import {
   respawn,
   speedOf,
   stepCar,
+  type Body,
   type Car,
   type CarPub,
   type Ghost,
@@ -31,18 +33,23 @@ export interface Remote {
   color: number;
   /** Newest last; positions as they arrived. */
   buf: { t: number; p: CarPub }[];
+  /** When we last heard of this car (even if it hadn't moved). */
+  seen: number;
 }
 export type Remotes = Map<string, Remote>;
 
 /** Shown this far in the past, so there is always a position on each side to blend between. */
 const INTERP_MS = 350;
+/** A car not heard of for this long (the player dropped out) can be driven through. */
+const STALE_MS = 2000;
 
 export function pushRemote(m: Remotes, id: string, name: string, color: number, p: CarPub, now = performance.now()) {
   let r = m.get(id);
   if (!r) {
-    r = { name, color, buf: [] };
+    r = { name, color, buf: [], seen: now };
     m.set(id, r);
   }
+  r.seen = now;
   r.name = name;
   r.color = color;
   const last = r.buf[r.buf.length - 1];
@@ -100,6 +107,7 @@ interface Hud {
   offroad: boolean;
   finished: number | null;
   ghostGap: number | null;
+  boost: boolean;
   dots: { key: string; x: number; z: number; color: number; me?: boolean; ghost?: boolean }[];
 }
 
@@ -133,7 +141,7 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
   const pausedRef = useRef(false);
   pausedRef.current = paused;
   const [failed, setFailed] = useState<string | null>(null);
-  const [hud, setHud] = useState<Hud>(() => ({ count: COUNTDOWN, lap: 1, t: 0, last: null, best: null, kmh: 0, pos: 1, of: 1, wrong: false, offroad: false, finished: null, ghostGap: null, dots: [] }));
+  const [hud, setHud] = useState<Hud>(() => ({ count: COUNTDOWN, lap: 1, t: 0, last: null, best: null, kmh: 0, pos: 1, of: 1, wrong: false, offroad: false, finished: null, ghostGap: null, boost: false, dots: [] }));
   const cbs = useRef({ onProgress, onFinish });
   cbs.current = { onProgress, onFinish };
   const map = useMemo(() => trackPath(track, 120), [track]);
@@ -175,6 +183,21 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
           const dt = Math.min(0.05, (now - last) / 1000);
           last = now;
           const halt = pausedRef.current;
+
+          // the other racers where you see them; the ones still racing are solid
+          const seen: { id: string; r: Remote; p: CarPub; solid: Body | null }[] = [];
+          if (remotes) {
+            const at = now - INTERP_MS;
+            const home = laps * track.length;
+            for (const [id, r] of remotes.current) {
+              const p = sampleRemote(r, at);
+              if (!p) continue;
+              const q = sampleRemote(r, at - 100) ?? p;
+              const solid = now - r.seen < STALE_MS && p[3] < home ? { x: p[0], z: p[1], h: p[2], vx: (p[0] - q[0]) * 10, vz: (p[1] - q[1]) * 10 } : null;
+              seen.push({ id, r, p, solid });
+            }
+          }
+
           if (!halt) {
             clock += dt;
             const k = keys.current;
@@ -189,6 +212,7 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
             }
             if (clock >= COUNTDOWN) {
               const ev = stepCar(track, car, input, dt, laps);
+              if (car.finished === null) for (const o of seen) if (o.solid) collide(car, o.solid);
               while (car.finished === null && frames.length / 3 <= car.t / GHOST_STEP) ghostPush(frames, car);
               if (ev.includes("finish") && !reported) {
                 reported = true;
@@ -213,17 +237,13 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
           }
           let ahead = 0;
           let count = 1;
-          if (remotes) {
-            const at = now - INTERP_MS;
-            for (const [id, r] of remotes.current) {
-              const p = sampleRemote(r, at);
-              if (!p) continue;
-              count++;
-              const newest = r.buf[r.buf.length - 1].p;
-              if (newest[3] > car.dist) ahead++;
-              others.push({ key: id, x: p[0], z: p[1], h: p[2], color: r.color, label: r.name, speed: 25 });
-              dots.push({ key: id, x: p[0], z: p[1], color: r.color });
-            }
+          for (const { id, r, p, solid } of seen) {
+            count++;
+            const newest = r.buf[r.buf.length - 1].p;
+            if (newest[3] > car.dist) ahead++;
+            // finished or gone: see-through, so nobody wonders why they can drive through it
+            others.push({ key: solid ? id : id + ":ghost", x: p[0], z: p[1], h: p[2], color: r.color, label: r.name, speed: 25, ghost: !solid });
+            dots.push({ key: id, x: p[0], z: p[1], color: r.color });
           }
           const sp = speedOf(car);
           v.render({ key: "me", x: car.x, z: car.z, h: car.h, color, steer: car.steer, speed: sp }, others, halt ? 0 : dt);
@@ -261,6 +281,7 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
               offroad: car.offroad && car.finished === null,
               finished: car.finished,
               ghostGap,
+              boost: car.boost > 0 && car.finished === null,
               dots,
             });
           }
@@ -349,90 +370,91 @@ export function Race({ trackId, laps, slot, ghost, remotes, pausable, onProgress
   const countN = Math.ceil(hud.count);
   return (
     <div className="arc-stage arc-rl">
-      <div className="arc-rl-screen">
-        <canvas ref={canvas} className="arc-rl-canvas" tabIndex={0} aria-label={`Race on ${track.def.name}. W or Up to accelerate, S or Down to brake, A and D or the arrows to steer, Space to drift, R to get back on the road.`} />
-        <div className="arc-rl-hud" aria-hidden>
-          <div className="arc-rl-tl">
-            <span className="arc-rl-k">Lap</span>
-            <b className="num">
-              {hud.lap}
-              <small>/{laps}</small>
-            </b>
-            {hud.of > 1 && (
-              <>
-                <span className="arc-rl-k">Pos</span>
-                <b className="num">
-                  {hud.pos}
-                  <small>/{hud.of}</small>
-                </b>
-              </>
-            )}
-          </div>
-          <div className="arc-rl-time num">
-            {formatTime(hud.t)}
-            {hud.last !== null && (
-              <small>
-                last {formatTime(hud.last)}
-                {hud.best !== null && hud.best !== hud.last && <> · best {formatTime(hud.best)}</>}
-              </small>
-            )}
-            {hud.ghostGap !== null && (
-              <small className={hud.ghostGap <= 0 ? "ahead" : "behind"}>
-                ghost {hud.ghostGap <= 0 ? "−" : "+"}
-                {Math.abs(hud.ghostGap).toFixed(2)}
-              </small>
-            )}
-          </div>
-          <div className="arc-rl-speed num">
-            {hud.kmh}
-            <small>km/h</small>
-          </div>
-          <svg className="arc-rl-map" viewBox="0 0 120 120">
-            <path d={map.d} />
-            {hud.dots.map((d) => {
-              const [x, y] = map.map(d.x, d.z);
-              return <circle key={d.key} cx={x} cy={y} r={d.me ? 4 : 3} fill={"#" + d.color.toString(16).padStart(6, "0")} opacity={d.ghost ? 0.5 : 1} stroke={d.me ? "#000" : "none"} />;
-            })}
-          </svg>
-          {hud.count > 0 && <p className="arc-rl-count">{countN}</p>}
-          {hud.count === 0 && hud.t < 1200 && hud.finished === null && <p className="arc-rl-count go">GO!</p>}
-          {hud.wrong && <p className="arc-rl-warn">Wrong way · press R</p>}
-          {!hud.wrong && hud.offroad && <p className="arc-rl-warn soft">Off the road</p>}
-          {hud.finished !== null && !after && <p className="arc-rl-count fin">Finish!</p>}
+      <div className="arc-rl-play">
+        {/* touch controls sit beside the screen (landscape) or under it (portrait), never over the game */}
+        <div className="arc-rl-touch is-steer">
+          {pad("left", <ChevronLeft />, "Steer left")}
+          {pad("right", <ChevronRight />, "Steer right")}
         </div>
-        <div className="arc-rl-touch">
-          <div>
-            {pad("left", <ChevronLeft />, "Steer left")}
-            {pad("right", <ChevronRight />, "Steer right")}
-          </div>
-          <div>
-            {pad("drift", <Wind />, "Drift")}
-            {pad("brake", <ChevronDown />, "Brake")}
-            {pad("gas", <ChevronUp />, "Accelerate")}
-          </div>
-        </div>
-        {hud.finished !== null && after && <div className="arc-rl-over">{after}</div>}
-        {paused && (
-          <div className="arc-rl-over">
-            <h3>Paused</h3>
-            <div className="arc-rl-row">
-              <button className="btn pri" onClick={() => setPaused(false)} autoFocus>
-                Resume
-              </button>
-              {onRestart && (
-                <button className="btn" onClick={onRestart}>
-                  Restart
-                </button>
+        <div className="arc-rl-screen">
+          <canvas ref={canvas} className="arc-rl-canvas" tabIndex={0} aria-label={`Race on ${track.def.name}. W or Up to accelerate, S or Down to brake, A and D or the arrows to steer, Space to drift, R to get back on the road.`} />
+          <div className="arc-rl-hud" aria-hidden>
+            <div className="arc-rl-tl">
+              <span className="arc-rl-k">Lap</span>
+              <b className="num">
+                {hud.lap}
+                <small>/{laps}</small>
+              </b>
+              {hud.of > 1 && (
+                <>
+                  <span className="arc-rl-k">Pos</span>
+                  <b className="num">
+                    {hud.pos}
+                    <small>/{hud.of}</small>
+                  </b>
+                </>
               )}
-              <button className="btn ghost" onClick={onQuit}>
-                Quit
-              </button>
             </div>
+            <div className="arc-rl-time num">
+              {formatTime(hud.t)}
+              {hud.last !== null && (
+                <small>
+                  last {formatTime(hud.last)}
+                  {hud.best !== null && hud.best !== hud.last && <> · best {formatTime(hud.best)}</>}
+                </small>
+              )}
+              {hud.ghostGap !== null && (
+                <small className={hud.ghostGap <= 0 ? "ahead" : "behind"}>
+                  ghost {hud.ghostGap <= 0 ? "−" : "+"}
+                  {Math.abs(hud.ghostGap).toFixed(2)}
+                </small>
+              )}
+            </div>
+            <div className={"arc-rl-speed num" + (hud.boost ? " is-boost" : "")}>
+              {hud.kmh}
+              <small>{hud.boost ? "boost" : "km/h"}</small>
+            </div>
+            <svg className="arc-rl-map" viewBox="0 0 120 120">
+              <path d={map.d} />
+              {hud.dots.map((d) => {
+                const [x, y] = map.map(d.x, d.z);
+                return <circle key={d.key} cx={x} cy={y} r={d.me ? 4 : 3} fill={"#" + d.color.toString(16).padStart(6, "0")} opacity={d.ghost ? 0.5 : 1} stroke={d.me ? "#000" : "none"} />;
+              })}
+            </svg>
+            {hud.count > 0 && <p className="arc-rl-count">{countN}</p>}
+            {hud.count === 0 && hud.t < 1200 && hud.finished === null && <p className="arc-rl-count go">GO!</p>}
+            {hud.wrong && <p className="arc-rl-warn">Wrong way · press R</p>}
+            {!hud.wrong && hud.offroad && <p className="arc-rl-warn soft">Off the road</p>}
+            {hud.finished !== null && !after && <p className="arc-rl-count fin">Finish!</p>}
           </div>
-        )}
+          {hud.finished !== null && after && <div className="arc-rl-over">{after}</div>}
+          {paused && (
+            <div className="arc-rl-over">
+              <h3>Paused</h3>
+              <div className="arc-rl-row">
+                <button className="btn pri" onClick={() => setPaused(false)} autoFocus>
+                  Resume
+                </button>
+                {onRestart && (
+                  <button className="btn" onClick={onRestart}>
+                    Restart
+                  </button>
+                )}
+                <button className="btn ghost" onClick={onQuit}>
+                  Quit
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="arc-rl-touch is-pedals">
+          {pad("drift", <Wind />, "Drift")}
+          {pad("brake", <ChevronDown />, "Brake")}
+          {pad("gas", <ChevronUp />, "Accelerate")}
+        </div>
       </div>
       <p className="arc-rl-keys">
-        <kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> drift · <kbd>R</kbd> back on the road
+        <kbd>W</kbd>/<kbd>↑</kbd> gas · <kbd>S</kbd>/<kbd>↓</kbd> brake · <kbd>A</kbd> <kbd>D</kbd> steer · <kbd>Space</kbd> drift · <kbd>R</kbd> back on the road · blue pads boost
         {pausable && (
           <>
             {" "}
