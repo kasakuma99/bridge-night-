@@ -19,12 +19,12 @@ import { SCENERY, SIZES, type GenOpts } from "./gen";
 /** A rough pace for the tank: metres per second on a generated track. */
 const PACE = 24;
 /** The tank holds this many times the time a lap or run takes at that pace. */
-const TANK_RUNS = 4;
+const TANK_RUNS = 3;
 
-/** Fuel for one player for the whole game, ms: follows the track's length, in steps of 5 s, 1 to 6 minutes. */
+/** Fuel for one player for the whole game, ms: follows the track's length, in steps of 5 s, 45 s to 5 minutes. */
 export function tankFor(t: Pick<Track, "length">, laps = 1): number {
   const s = ((t.length * laps) / PACE) * TANK_RUNS;
-  return Math.min(360, Math.max(60, Math.round(s / 5) * 5)) * 1000;
+  return Math.min(300, Math.max(45, Math.round(s / 5) * 5)) * 1000;
 }
 
 /** Where the driver's car is: [x, z, h, run time ms, fuel left ms, drifting 0/1, run number]. */

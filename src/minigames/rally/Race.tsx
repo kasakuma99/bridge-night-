@@ -123,6 +123,8 @@ interface Hud {
 
 /** Hot Seat: after a run, the next one starts by itself after this long (seconds). */
 const NEXT_RUN_S = 2.2;
+/** Hot Seat: the countdown before a new run (seconds). */
+const RETRY_COUNT_S = 2.5;
 /** Hot Seat: on an empty tank you get this long to finish the run you're on. */
 const RESERVE_S = 45;
 
@@ -234,8 +236,10 @@ export function Race({ trackId, custom, laps, slot, ghost, remotes, pausable, on
         const restartRun = () => {
           car = newCar(track, slot);
           frames = [];
-          // a one-second countdown, not three
-          clock = COUNTDOWN - 1;
+          // a shorter countdown than the first one
+          clock = COUNTDOWN - RETRY_COUNT_S;
+          // the ones watching get the new run right away (clock went back, so sentAt has to as well)
+          sentAt = -1;
           reported = false;
           resetAt = -10;
           finishedAt = -1;
